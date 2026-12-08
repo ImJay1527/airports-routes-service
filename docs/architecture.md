@@ -108,6 +108,17 @@ The architecture addresses functional and non-functional requirements categorize
 * **Context**: Plain HTTP exposes credentials, service tokens, and route data to packet interception in multi-container and bridged networks.
 * **Decision**: Enforce **TLS 1.3** across all public and internal endpoints using Spring Boot 3.3 SSL Bundles. A shared development PKI (`AISafe Dev CA`) issues keystores (`certs/airports.p12`) and truststores (`certs/truststore.p12`), ensuring mutual cryptographic trust between `airports-routes-service`, `aircraft-maintenance-service`, and `flight-operations-service`.
 
+### ADR-6: Shared Slot Store Across Replicas and Row Lock per Airport (Assignment 3, SFO step T2)
+* **Status**: Accepted (refinement of the database-per-instance approach of ADR-2, as done for the Aircraft event store).
+* **Context**: In step T2 of the SFO Saga the service reserves a departure slot, and each airport accepts a limited number of departures per hour. T2 commands are consumed from a queue shared by all replicas, so two sagas competing for the last slot of the same hour may be handled by different replicas at the same moment. With one database per replica, each replica would count only its own reservations and both sagas would succeed.
+* **Decision**:
+  * In Kubernetes, all replicas of `airports-routes-service` use one PostgreSQL database owned by this service. The Database-per-Service boundary with `flight-operations-service` and `aircraft-maintenance-service` is kept.
+  * A slot is a `DepartureSlotReservation` row (one per saga, unique `saga_id`) for the departure airport and the UTC hour of the departure (assumption: slots are counted in UTC hours, and only the departure airport holds a slot, as the statement says "a departure slot").
+  * Before counting the reservations of that hour, the transaction locks the airport row (`SELECT ... FOR UPDATE`). A second saga for the same airport waits until the first one commits, then sees its reservation.
+  * The compensation (`ReleaseSlot`) marks the reservation as `RELEASED`; it is idempotent.
+* **Alternatives Considered**: (1) Optimistic locking with a per-hour counter row: no waiting, but the first reservation of an hour needs an insert race to be handled and conflicts need retries. (2) A unique constraint per (airport, hour, slot number): enforces capacity in the database, but makes changing the capacity harder. (3) Keeping per-replica databases and routing all T2 commands of an airport to one replica: adds a single point of failure per airport.
+* **Consequence**: Reservations at the same airport are serialised (they are short transactions, so contention is low); reservations at different airports do not block each other. `DepartureSlotServiceTest.concurrentSagasNeverExceedCapacity` shows 8 concurrent sagas getting exactly the 2 slots of a full hour; without the lock all 8 succeed. Docker Compose still runs one database per replica for development; the shared database applies to the Kubernetes deployment.
+
 ---
 
 ## 5. C4+1 Architectural Views
