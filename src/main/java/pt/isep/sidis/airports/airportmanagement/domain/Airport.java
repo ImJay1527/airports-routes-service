@@ -4,7 +4,9 @@ import jakarta.persistence.*;
 import lombok.Getter;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Getter
 @Entity
@@ -42,6 +44,21 @@ public class Airport {
 
     @ElementCollection(fetch = FetchType.EAGER)
     private List<AirplaneCertification> certifications = new ArrayList<>();
+
+    // A3 (T2): aircraft categories this airport is certified for (e.g. CAT_C, CAT_E), matching
+    // AircraftModel.certificationCategory in aircraft-maintenance-service.
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "airport_certification_categories",
+            joinColumns = @JoinColumn(name = "airport_id")
+    )
+    @Column(name = "category")
+    private Set<String> certificationCategories = new HashSet<>();
+
+    // A3 (T2): how many departures this airport accepts per hour. Nullable so that
+    // ddl-auto=update can add the column to existing rows; null means the default.
+    @Column(name = "departure_slots_per_hour")
+    private Integer departureSlotsPerHour;
 
     private String name;
     
@@ -133,5 +150,39 @@ public class Airport {
         }
 
         this.certifications.add(new AirplaneCertification(modelName, java.time.LocalDate.now()));
+    }
+
+    public static final int DEFAULT_DEPARTURE_SLOTS_PER_HOUR = 10;
+
+    public void addCertificationCategory(String category) {
+        if (category == null || category.isBlank()) {
+            throw new IllegalArgumentException("Certification category cannot be empty.");
+        }
+        this.certificationCategories.add(category.trim().toUpperCase());
+    }
+
+    public boolean isCertifiedForCategory(String category) {
+        return category != null && certificationCategories.contains(category.trim().toUpperCase());
+    }
+
+    public void setDepartureSlotsPerHour(int slotsPerHour) {
+        if (slotsPerHour < 1) {
+            throw new IllegalArgumentException("Departure slots per hour must be at least 1.");
+        }
+        this.departureSlotsPerHour = slotsPerHour;
+    }
+
+    public int getDepartureSlotsPerHour() {
+        return departureSlotsPerHour != null ? departureSlotsPerHour : DEFAULT_DEPARTURE_SLOTS_PER_HOUR;
+    }
+
+    /** Length in metres of the longest runway, or 0 if the airport has no runways registered (used by rule R2). */
+    public double getLongestRunwayMeters() {
+        return runways.stream()
+                .map(Runway::getLength)
+                .filter(java.util.Objects::nonNull)
+                .mapToDouble(Double::doubleValue)
+                .max()
+                .orElse(0);
     }
 }

@@ -38,19 +38,35 @@ public class Bootstrapper implements CommandLineRunner {
             Airport opo = new Airport(new IATACode("OPO"), "Francisco Sá Carneiro", locOpo, new Timezone("UTC+01:00"));
             opo.addCertification("A320neo");
             opo.addCertification("737 MAX");
+            opo.addRunway(new Runway("17/35", 3480.0, Orientation.N));
+            opo.addCertificationCategory("CAT_C");
             airportRepository.save(opo);
 
             Location locLis = new Location("Centro", "Portugal", "Lisboa", new GPSCoordinates(38.7742, -9.1342));
             Airport lis = new Airport(new IATACode("LIS"), "Humberto Delgado", locLis, new Timezone("UTC+01:00"));
             lis.addCertification("A320neo");
             lis.addCertification("737 MAX");
+            lis.addRunway(new Runway("02/20", 3805.0, Orientation.N));
+            lis.addCertificationCategory("CAT_C");
             airportRepository.save(lis);
 
             Location locMad = new Location("Madrid", "Espanha", "Madrid", new GPSCoordinates(40.4719, -3.5626));
             Airport mad = new Airport(new IATACode("MAD"), "Barajas", locMad, new Timezone("UTC+02:00"));
             mad.addCertification("A320neo");
             mad.addCertification("737 MAX");
+            mad.addRunway(new Runway("14R/32L", 4350.0, Orientation.NW));
+            mad.addCertificationCategory("CAT_C");
             airportRepository.save(mad);
+
+            // A3 rule R2: Horta's 1700 m runway is shorter than any model needs (A320neo 2100 m),
+            // so a saga on route-lis-hor is rejected in T2 and compensated.
+            Location locHor = new Location("Açores", "Portugal", "Horta", new GPSCoordinates(38.5199, -28.7159));
+            Airport hor = new Airport(new IATACode("HOR"), "Horta", locHor, new Timezone("UTC-01:00"));
+            hor.addCertification("A320neo");
+            hor.addCertification("737 MAX");
+            hor.addRunway(new Runway("10/28", 1700.0, Orientation.E));
+            hor.addCertificationCategory("CAT_C");
+            airportRepository.save(hor);
 
             // Sharded / partition-specific data to demonstrate P2P forwarding
             String self = clusterConfig.getSelfName();
@@ -59,7 +75,9 @@ public class Bootstrapper implements CommandLineRunner {
                 Airport bcn = new Airport(new IATACode("BCN"), "El Prat", locBcn, new Timezone("UTC+02:00"));
                 bcn.addCertification("A320neo");
                 bcn.addCertification("737 MAX");
-                airportRepository.save(bcn);
+                bcn.addRunway(new Runway("07L/25R", 3352.0, Orientation.E));
+            bcn.addCertificationCategory("CAT_C");
+            airportRepository.save(bcn);
             }
 
             if (self != null && self.contains("2")) {
@@ -67,7 +85,9 @@ public class Bootstrapper implements CommandLineRunner {
                 Airport fao = new Airport(new IATACode("FAO"), "Gago Coutinho", locFao, new Timezone("UTC+01:00"));
                 fao.addCertification("A320neo");
                 fao.addCertification("737 MAX");
-                airportRepository.save(fao);
+                fao.addRunway(new Runway("10/28", 2490.0, Orientation.E));
+            fao.addCertificationCategory("CAT_C");
+            airportRepository.save(fao);
             }
 
             System.out.println(" -> Bootstrapped airports for [" + clusterConfig.getSelfName() + "]");
@@ -100,6 +120,12 @@ public class Bootstrapper implements CommandLineRunner {
             FlightRoute route4 = new FlightRoute("route-opo-mad-old", opo, mad, 420.0, 70, req4, "Bootstrapper");
             route4.deactivate("Bootstrapper");
             flightRouteRepository.save(route4);
+
+            // route-lis-hor: ACTIVE, used by the A3 rule R2 rejection scenario
+            Airport hor = airportRepository.findByIataCode_Code("HOR").orElseThrow();
+            RouteRequirement reqHor = new RouteRequirement(1700.0, 100);
+            FlightRoute routeHor = new FlightRoute("route-lis-hor", lis, hor, 1550.0, 150, reqHor, "Bootstrapper");
+            flightRouteRepository.save(routeHor);
 
             // Partitioned routes
             if (airportRepository.findByIataCode_Code("BCN").isPresent()) {
