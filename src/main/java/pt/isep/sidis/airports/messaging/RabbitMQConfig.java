@@ -27,6 +27,13 @@ public class RabbitMQConfig {
     public static final String ROUTING_KEY_ROUTE_UPDATED = "route.updated";
     public static final String ROUTING_KEY_ROUTE_DEACTIVATED = "route.deactivated";
 
+    // A3, SFO Saga step T2 (same naming as step T3 in aircraft-maintenance-service)
+    public static final String SAGA_T2_COMMAND_QUEUE = "saga.sfo.t2.commands";
+    public static final String SAGA_T2_DLQ_NAME = "saga.sfo.t2.dlq";
+    public static final String ROUTING_KEY_SAGA_T2_COMMAND = "saga.sfo.t2.command";
+    public static final String ROUTING_KEY_SAGA_T2_COMPENSATE = "saga.sfo.t2.compensate";
+    public static final String ROUTING_KEY_SAGA_T2_REPLY = "saga.sfo.t2.reply";
+
     @Bean
     public TopicExchange aisafeExchange(@Value("${aisafe.rabbitmq.exchange:${sidis.rabbitmq.exchange:" + EXCHANGE_NAME + "}}") String exchangeName) {
         return new TopicExchange(exchangeName, true, false);
@@ -74,6 +81,38 @@ public class RabbitMQConfig {
     @Bean
     public Binding bindingAircraftEvents(Queue replicaQueue, TopicExchange aisafeExchange) {
         return BindingBuilder.bind(replicaQueue).to(aisafeExchange).with("aircraft.#");
+    }
+
+    /**
+     * One queue shared by all replicas (competing consumers), unlike the per-replica event queues:
+     * each T2 command must be handled once. Failed commands go to saga.sfo.t2.dlq.
+     */
+    @Bean
+    public Queue sagaT2CommandQueue() {
+        return QueueBuilder.durable(SAGA_T2_COMMAND_QUEUE)
+                .withArgument("x-dead-letter-exchange", DLX_NAME)
+                .withArgument("x-dead-letter-routing-key", SAGA_T2_DLQ_NAME)
+                .build();
+    }
+
+    @Bean
+    public Queue sagaT2DeadLetterQueue() {
+        return QueueBuilder.durable(SAGA_T2_DLQ_NAME).build();
+    }
+
+    @Bean
+    public Binding sagaT2DeadLetterBinding(Queue sagaT2DeadLetterQueue, TopicExchange deadLetterExchange) {
+        return BindingBuilder.bind(sagaT2DeadLetterQueue).to(deadLetterExchange).with(SAGA_T2_DLQ_NAME);
+    }
+
+    @Bean
+    public Binding sagaT2CommandBinding(Queue sagaT2CommandQueue, TopicExchange aisafeExchange) {
+        return BindingBuilder.bind(sagaT2CommandQueue).to(aisafeExchange).with(ROUTING_KEY_SAGA_T2_COMMAND);
+    }
+
+    @Bean
+    public Binding sagaT2CompensateBinding(Queue sagaT2CommandQueue, TopicExchange aisafeExchange) {
+        return BindingBuilder.bind(sagaT2CommandQueue).to(aisafeExchange).with(ROUTING_KEY_SAGA_T2_COMPENSATE);
     }
 
     @Bean

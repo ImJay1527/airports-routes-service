@@ -189,6 +189,68 @@ its own copy of the airports and routes, instead of calling `GET /internal/route
 is ignored (that route is read from the REST API). A change of an airport or route not in the copy yet is ignored
 too. Same order rule and REST fallback as for the aircraft.
 
+## SFO Saga, step T2 (AMQP, Assignment 3)
+
+Same shape as step T3 in `aircraft-maintenance-service` (`docs/AMQP_CONTRACT.md`, section 5). All messages go
+through the `aisafe.events` exchange as plain JSON.
+
+| Routing key | Direction | Meaning |
+|---|---|---|
+| `saga.sfo.t2.command` | orchestrator → Airports | `ReserveSlot` |
+| `saga.sfo.t2.compensate` | orchestrator → Airports | `ReleaseSlot` (compensation of T2) |
+| `saga.sfo.t2.reply` | Airports → orchestrator | result of either command |
+
+Airports consumes both commands from one queue shared by its replicas, `saga.sfo.t2.commands` (dead letters:
+`saga.sfo.t2.dlq`), so each command is handled once.
+
+**Command**
+
+```json
+{
+  "sagaId": "saga-1234",
+  "eventId": "evt-5678",
+  "step": "T2",
+  "action": "ReserveSlot",
+  "routeId": "route-opo-lis",
+  "flightNumber": "TP100",
+  "departure": "2026-12-22T10:00:00Z",
+  "arrival": "2026-12-22T11:00:00Z",
+  "certificationCategory": "CAT_C",
+  "minRunwayLengthMeters": 2100
+}
+```
+
+- `eventId` must be new for every command (a compensation is a new command with its own `eventId`). A command
+  whose `eventId` was already handled is acknowledged and ignored: no change, no second reply.
+- `certificationCategory` and `minRunwayLengthMeters` are those of the aircraft model (from the
+  `aircraft-maintenance-service` data the orchestrator already holds), so T2 makes no HTTP call during the saga.
+- For `ReleaseSlot` only `sagaId`, `eventId` and `action` are needed.
+- A message that is not valid JSON, or has no `sagaId`/`eventId`, goes straight to `saga.sfo.t2.dlq`.
+
+**Checks of `ReserveSlot`, in order** (the first one that fails is the `reason`):
+
+1. the route exists and is `ACTIVE`;
+2. both airports are `OPERATIONAL` and certified for `certificationCategory`;
+3. rule R2 (group 8): the longest runway of each airport is at least `minRunwayLengthMeters`;
+4. a departure slot is free at the origin airport in the UTC hour of `departure`.
+
+**Reply**
+
+```json
+{
+  "sagaId": "saga-1234",
+  "eventId": "evt-5678",
+  "step": "T2",
+  "routeId": "route-opo-lis",
+  "result": "RESERVED",
+  "reason": "Departure slot reserved at OPO for 2026-12-22T10:00:00Z",
+  "occurredAt": "2026-12-22T09:00:01Z"
+}
+```
+
+`result` is `RESERVED` or `REJECTED` for `ReserveSlot`, and `RELEASED` for `ReleaseSlot` (also when there was
+nothing to release). `eventId` is the one of the command being answered.
+
 ## Shared bootstrap data
 
 So the sample data lines up across services, use these fixed identifiers:
@@ -197,5 +259,6 @@ So the sample data lines up across services, use these fixed identifiers:
 |---|---|
 | Routes | `route-opo-lis` (OPO→LIS, 277 km, min range 350, min capacity 100), `route-lis-mad` (LIS→MAD, 502 km, 600, 150), `route-mad-opo` (MAD→OPO, 420 km, 500, 120) |
 | Airports | `OPO`, `LIS`, `MAD` (operational, certified for at least `A320neo` and `737 MAX`) |
+| Airports (A3) | all certified for category `CAT_C` only (A320neo, 737 MAX); `HOR` (Horta, runway 1700 m) and `route-lis-hor` (LIS→HOR) for the R2 rejection scenario |
 | Aircraft | `CS-TPA` (A320neo), `CS-TPB` (737 MAX), `CS-TPC` (A320neo), `CS-TPD` (777X), `CS-TPE` (A350) |
 | Models | same specs as the PSOFT bootstrap (e.g. A320neo: fuel 24000, range 6300; 737 MAX: fuel 26000, range 6500) |
