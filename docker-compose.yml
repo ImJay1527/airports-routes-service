@@ -21,6 +21,7 @@ x-common-env: &common-env
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
   RABBITMQ_EXCHANGE: aisafe.events
   RABBITMQ_LISTENER_AUTO_STARTUP: "true"
+  RABBIT_HEALTH_ENABLED: "true"
 
 x-postgres-db: &postgres-db
   image: postgres:16-alpine
