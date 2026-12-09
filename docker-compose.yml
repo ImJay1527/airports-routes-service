@@ -55,7 +55,7 @@ services:
     ports: ["8082:8082"]
     environment:
       <<: *common-env
-      SPRING_PROFILES_ACTIVE: instance1,postgres
+      SPRING_PROFILES_ACTIVE: instance1,postgres,json-logs
       INSTANCE_NAME: instance1
       PORT: 8082
       DB_URL: jdbc:postgresql://airports-db-1:5432/airports
@@ -78,7 +78,7 @@ services:
     ports: ["8092:8082"]
     environment:
       <<: *common-env
-      SPRING_PROFILES_ACTIVE: instance2,postgres
+      SPRING_PROFILES_ACTIVE: instance2,postgres,json-logs
       INSTANCE_NAME: instance2
       PORT: 8082
       DB_URL: jdbc:postgresql://airports-db-2:5432/airports
