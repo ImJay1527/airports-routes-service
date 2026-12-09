@@ -2,6 +2,7 @@ package pt.isep.sidis.airports.saga;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
@@ -48,6 +49,7 @@ class SfoSagaT2BrokerIntegrationTest {
     @Autowired private TopicExchange aisafeExchange;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private DepartureSlotReservationRepository reservations;
+    @Autowired private MeterRegistry meterRegistry;
 
     private void publish(String routingKey, String json) {
         Message msg = MessageBuilder.withBody(json.getBytes(StandardCharsets.UTF_8))
@@ -96,6 +98,12 @@ class SfoSagaT2BrokerIntegrationTest {
         assertEquals("RELEASED", r3.get("result").asText());
 
         assertEquals(1, reservations.findAll().stream().filter(r -> r.getSagaId().equals("b-saga-1")).count());
+
+        // WP2 metrics, one count per handled command
+        assertEquals(1.0, meterRegistry.counter("aisafe.saga.t2.commands", "action", "reserve", "result", "RESERVED").count());
+        assertEquals(1.0, meterRegistry.counter("aisafe.saga.t2.commands", "action", "reserve", "result", "DUPLICATE").count());
+        assertEquals(1.0, meterRegistry.counter("aisafe.saga.t2.commands", "action", "reserve", "result", "REJECTED").count());
+        assertEquals(1.0, meterRegistry.counter("aisafe.saga.t2.commands", "action", "release", "result", "RELEASED").count());
     }
 
     @Test

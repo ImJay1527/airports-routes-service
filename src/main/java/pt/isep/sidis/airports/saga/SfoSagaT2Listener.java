@@ -1,6 +1,8 @@
 package pt.isep.sidis.airports.saga;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -25,10 +27,12 @@ public class SfoSagaT2Listener {
 
     private final SfoSagaT2Service service;
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
 
-    public SfoSagaT2Listener(SfoSagaT2Service service, ObjectMapper objectMapper) {
+    public SfoSagaT2Listener(SfoSagaT2Service service, ObjectMapper objectMapper, MeterRegistry meterRegistry) {
         this.service = service;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
     }
 
     @RabbitListener(queues = RabbitMQConfig.SAGA_T2_COMMAND_QUEUE)
@@ -49,12 +53,24 @@ public class SfoSagaT2Listener {
                 || RabbitMQConfig.ROUTING_KEY_SAGA_T2_COMPENSATE.equals(routingKey);
 
         MDC.put("sagaId", command.sagaId());
+        Timer.Sample sample = Timer.start(meterRegistry);
+        String result = "ERROR";
         try {
             // Other exceptions (e.g. database down) propagate: Spring retries, then the DLQ
-            service.handle(command, compensation);
+            result = service.handle(command, compensation).map(SfoSagaT2Reply::result).orElse("DUPLICATE");
         } finally {
+            recordMetrics(sample, compensation ? "release" : "reserve", result);
             MDC.remove("sagaId");
         }
+    }
+
+    /**
+     * WP2 metrics, same names as step T3 in aircraft-maintenance-service:
+     * aisafe_saga_t2_commands_total and aisafe_saga_t2_duration_seconds, by action and result.
+     */
+    private void recordMetrics(Timer.Sample sample, String action, String result) {
+        meterRegistry.counter("aisafe.saga.t2.commands", "action", action, "result", result).increment();
+        sample.stop(meterRegistry.timer("aisafe.saga.t2.duration", "action", action, "result", result));
     }
 
     private static boolean isBlank(String s) {
