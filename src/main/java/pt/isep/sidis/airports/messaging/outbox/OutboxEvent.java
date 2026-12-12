@@ -39,9 +39,13 @@ public class OutboxEvent {
 
     private Instant publishedAt;
 
+    /** W3C traceparent of the business transaction, so the trace continues when the dispatcher publishes. */
+    @Column(length = 128)
+    private String traceParent;
+
     protected OutboxEvent() {}
 
-    public OutboxEvent(String eventId, String eventType, String routingKey, String payload) {
+    public OutboxEvent(String eventId, String eventType, String routingKey, String payload, String traceParent) {
         this.eventId = eventId;
         this.eventType = eventType;
         this.routingKey = routingKey;
@@ -49,6 +53,7 @@ public class OutboxEvent {
         this.status = "PENDING";
         this.retryCount = 0;
         this.createdAt = Instant.now();
+        this.traceParent = traceParent;
     }
 
     public Long getId() { return id; }
@@ -60,6 +65,7 @@ public class OutboxEvent {
     public int getRetryCount() { return retryCount; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getPublishedAt() { return publishedAt; }
+    public String getTraceParent() { return traceParent; }
 
     public void markPublished() {
         this.status = "PUBLISHED";

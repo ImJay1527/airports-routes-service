@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageBuilderSupport;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
@@ -75,11 +76,14 @@ public class OutboxDispatcher {
 
             for (OutboxEvent event : pending) {
                 try {
-                    Message message = MessageBuilder.withBody(event.getPayload().getBytes(StandardCharsets.UTF_8))
+                    MessageBuilderSupport<Message> builder = MessageBuilder.withBody(event.getPayload().getBytes(StandardCharsets.UTF_8))
                             .setContentType(MessageProperties.CONTENT_TYPE_JSON)
                             .setHeader("eventId", event.getEventId())
-                            .setHeader("eventType", event.getEventType())
-                            .build();
+                            .setHeader("eventType", event.getEventType());
+                    if (event.getTraceParent() != null) {
+                        builder.setHeader(OutboxService.TRACEPARENT, event.getTraceParent()); // consumer continues the trace
+                    }
+                    Message message = builder.build();
 
                     rabbitTemplate.invoke(operations -> {
                         operations.send(exchangeName, event.getRoutingKey(), message);

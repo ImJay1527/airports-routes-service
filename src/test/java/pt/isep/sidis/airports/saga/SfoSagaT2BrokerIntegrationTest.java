@@ -8,6 +8,7 @@ import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -27,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
+@AutoConfigureObservability // tracing on, to check the trace crosses the outbox
 class SfoSagaT2BrokerIntegrationTest {
 
     @Container
@@ -52,15 +54,26 @@ class SfoSagaT2BrokerIntegrationTest {
     @Autowired private MeterRegistry meterRegistry;
 
     private void publish(String routingKey, String json) {
+        publish(routingKey, json, null);
+    }
+
+    private void publish(String routingKey, String json, String traceparent) {
         Message msg = MessageBuilder.withBody(json.getBytes(StandardCharsets.UTF_8))
                 .setContentType(MessageProperties.CONTENT_TYPE_JSON).build();
+        if (traceparent != null) {
+            msg.getMessageProperties().setHeader("traceparent", traceparent);
+        }
         rabbitTemplate.send(RabbitMQConfig.EXCHANGE_NAME, routingKey, msg);
     }
 
-    private JsonNode nextReply() throws Exception {
+    private Message nextReplyMessage() {
         Message m = rabbitTemplate.receive(REPLY_QUEUE, 15_000);
         assertNotNull(m, "no T2 reply within 15 s");
-        return objectMapper.readTree(m.getBody());
+        return m;
+    }
+
+    private JsonNode nextReply() throws Exception {
+        return objectMapper.readTree(nextReplyMessage().getBody());
     }
 
     private static String command(String sagaId, String eventId, String action, String routeId) {
@@ -77,9 +90,15 @@ class SfoSagaT2BrokerIntegrationTest {
         rabbitAdmin.declareQueue(replies);
         rabbitAdmin.declareBinding(BindingBuilder.bind(replies).to(aisafeExchange).with(RabbitMQConfig.ROUTING_KEY_SAGA_T2_REPLY));
 
-        // success path
-        publish(RabbitMQConfig.ROUTING_KEY_SAGA_T2_COMMAND, command("b-saga-1", "b-evt-1", "ReserveSlot", "route-opo-lis"));
-        JsonNode r1 = nextReply();
+        // success path; the orchestrator's trace must come back on the reply, which leaves through the outbox
+        String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        publish(RabbitMQConfig.ROUTING_KEY_SAGA_T2_COMMAND, command("b-saga-1", "b-evt-1", "ReserveSlot", "route-opo-lis"),
+                "00-" + traceId + "-00f067aa0ba902b7-01");
+        Message reply1 = nextReplyMessage();
+        String replyTraceparent = reply1.getMessageProperties().getHeader("traceparent");
+        assertNotNull(replyTraceparent, "the reply must carry the trace context");
+        assertEquals(traceId, replyTraceparent.split("-")[1]);
+        JsonNode r1 = objectMapper.readTree(reply1.getBody());
         assertEquals("b-saga-1", r1.get("sagaId").asText());
         assertEquals("RESERVED", r1.get("result").asText());
 
