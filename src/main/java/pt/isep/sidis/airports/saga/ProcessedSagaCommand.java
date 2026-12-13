@@ -9,8 +9,9 @@ import lombok.Getter;
 import java.time.Instant;
 
 /**
- * Idempotency record: the eventId of every T2 command already handled. The broker delivers at least once,
- * so a command whose eventId is here is acknowledged without changing anything.
+ * Idempotency record: every T2 command already handled, with the reply it got. The broker delivers at least once,
+ * so a command whose eventId is here changes nothing; its reply is sent again, because the orchestrator resends a
+ * command when the first reply was lost.
  */
 @Getter
 @Entity
@@ -24,18 +25,27 @@ public class ProcessedSagaCommand {
     @Column(name = "saga_id", nullable = false)
     private String sagaId;
 
+    @Column(name = "route_id")
+    private String routeId;
+
     @Column(nullable = false)
     private String result;
+
+    @Column(length = 500)
+    private String reason;
 
     @Column(name = "processed_at", nullable = false)
     private Instant processedAt;
 
     protected ProcessedSagaCommand() {}
 
-    public ProcessedSagaCommand(String eventId, String sagaId, String result) {
+    public ProcessedSagaCommand(String eventId, String sagaId, String routeId, String result, String reason,
+                                Instant processedAt) {
         this.eventId = eventId;
         this.sagaId = sagaId;
+        this.routeId = routeId;
         this.result = result;
-        this.processedAt = Instant.now();
+        this.reason = reason;
+        this.processedAt = processedAt;
     }
 }

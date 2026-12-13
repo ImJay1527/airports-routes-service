@@ -10,7 +10,6 @@ import pt.isep.sidis.airports.slots.domain.DepartureSlotReservation;
 import pt.isep.sidis.airports.slots.repositories.DepartureSlotReservationRepository;
 
 import java.time.Instant;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,7 +37,7 @@ class SfoSagaT2ServiceTest {
     }
 
     private SfoSagaT2Reply handle(SfoSagaT2Command c) {
-        return service.handle(c, c.isCompensation()).orElseThrow();
+        return service.handle(c, c.isCompensation()).reply();
     }
 
     @Test
@@ -78,16 +77,17 @@ class SfoSagaT2ServiceTest {
     }
 
     @Test
-    void duplicatedCommandChangesNothing() {
+    void duplicatedCommandChangesNothingButSendsTheSameReplyAgain() {
         SfoSagaT2Command command = reserve("saga-dup", "route-opo-lis", "CAT_C", 2100);
-        handle(command);
+        SfoSagaT2Reply first = handle(command);
         long outboxBefore = outbox.count();
 
-        Optional<SfoSagaT2Reply> second = service.handle(command, false);
+        SfoSagaT2Service.Outcome second = service.handle(command, false);
 
-        assertTrue(second.isEmpty());
+        assertTrue(second.duplicate());
+        assertEquals(first, second.reply(), "the stored reply, unchanged");
         assertEquals(1, reservations.count());
-        assertEquals(outboxBefore, outbox.count());
+        assertEquals(outboxBefore + 1, outbox.count(), "the reply goes out again");
     }
 
     @Test

@@ -102,13 +102,16 @@ class SfoSagaT2BrokerIntegrationTest {
         assertEquals("b-saga-1", r1.get("sagaId").asText());
         assertEquals("RESERVED", r1.get("result").asText());
 
-        // the same message again (at-least-once delivery): no second reply, still one slot
+        // the same command again (its reply may have been lost): nothing changes, the same reply goes again
         publish(RabbitMQConfig.ROUTING_KEY_SAGA_T2_COMMAND, command("b-saga-1", "b-evt-1", "ReserveSlot", "route-opo-lis"));
+        JsonNode again = nextReply();
+        assertEquals("b-evt-1", again.get("eventId").asText());
+        assertEquals("RESERVED", again.get("result").asText());
 
         // rule R2 rejection
         publish(RabbitMQConfig.ROUTING_KEY_SAGA_T2_COMMAND, command("b-saga-2", "b-evt-2", "ReserveSlot", "route-lis-hor"));
         JsonNode r2 = nextReply();
-        assertEquals("b-saga-2", r2.get("sagaId").asText(), "the duplicate must not have produced a reply");
+        assertEquals("b-saga-2", r2.get("sagaId").asText());
         assertEquals("REJECTED", r2.get("result").asText());
 
         // compensation

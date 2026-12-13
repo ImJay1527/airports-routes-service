@@ -15,6 +15,7 @@ import pt.isep.sidis.airports.slots.services.DepartureSlotService;
 import pt.isep.sidis.airports.slots.services.DepartureSlotService.SlotDecision;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 /**
@@ -45,12 +46,20 @@ public class SfoSagaT2Service {
         this.outboxService = outboxService;
     }
 
-    /** Returns the reply sent, or empty if the command was a duplicate and was ignored. */
+    /** The reply sent, and whether the command was a duplicate (nothing changed, the stored reply went again). */
+    public record Outcome(SfoSagaT2Reply reply, boolean duplicate) {}
+
     @Transactional
-    public Optional<SfoSagaT2Reply> handle(SfoSagaT2Command command, boolean compensation) {
-        if (processedRepository.existsById(command.eventId())) {
-            log.info("T2 saga {}: duplicate command {} ignored", command.sagaId(), command.eventId());
-            return Optional.empty();
+    public Outcome handle(SfoSagaT2Command command, boolean compensation) {
+        Optional<ProcessedSagaCommand> done = processedRepository.findById(command.eventId());
+        if (done.isPresent()) {
+            ProcessedSagaCommand p = done.get();
+            SfoSagaT2Reply again = new SfoSagaT2Reply(p.getSagaId(), p.getEventId(), STEP,
+                    p.getRouteId(), p.getResult(), p.getReason(), p.getProcessedAt());
+            enqueueReply(again);
+            log.info("T2 saga {}: duplicate command {}, reply {} sent again", command.sagaId(), command.eventId(),
+                    p.getResult());
+            return new Outcome(again, true);
         }
 
         String result;
@@ -74,13 +83,20 @@ public class SfoSagaT2Service {
             }
         }
 
-        processedRepository.save(new ProcessedSagaCommand(command.eventId(), command.sagaId(), result));
+        // microseconds, as the database keeps them, so a reply sent again is identical to the first
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        processedRepository.save(new ProcessedSagaCommand(command.eventId(), command.sagaId(), command.routeId(),
+                result, reason, now));
         SfoSagaT2Reply reply = new SfoSagaT2Reply(command.sagaId(), command.eventId(), STEP,
-                command.routeId(), result, reason, Instant.now());
-        outboxService.enqueue(RabbitMQConfig.ROUTING_KEY_SAGA_T2_REPLY, command.eventId(), "SfoSagaT2Reply", reply);
+                command.routeId(), result, reason, now);
+        enqueueReply(reply);
 
         log.info("T2 saga {}: {} ({})", command.sagaId(), result, reason);
-        return Optional.of(reply);
+        return new Outcome(reply, false);
+    }
+
+    private void enqueueReply(SfoSagaT2Reply reply) {
+        outboxService.enqueue(RabbitMQConfig.ROUTING_KEY_SAGA_T2_REPLY, reply.eventId(), "SfoSagaT2Reply", reply);
     }
 
     /** Business checks of T2. Returns the reason of the rejection, or null if the saga may take a slot. */

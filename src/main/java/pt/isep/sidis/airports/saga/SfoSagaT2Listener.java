@@ -57,7 +57,8 @@ public class SfoSagaT2Listener {
         String result = "ERROR";
         try {
             // Other exceptions (e.g. database down) propagate: Spring retries, then the DLQ
-            result = service.handle(command, compensation).map(SfoSagaT2Reply::result).orElse("DUPLICATE");
+            SfoSagaT2Service.Outcome outcome = service.handle(command, compensation);
+            result = outcome.duplicate() ? "DUPLICATE" : outcome.reply().result();
         } finally {
             recordMetrics(sample, compensation ? "release" : "reserve", result);
             MDC.remove("sagaId");
