@@ -1,0 +1,56 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: airports-routes-service
+  title: AISafe Airports & Routes Service
+  description: >
+    Manages airports (runways, terminals, certifications, operational status) and flight routes,
+    replicated between instances through domain events, and takes part in the SFO saga as step T2
+    (route and airport checks, rule R2 and departure slot reservation).
+  annotations:
+    github.com/project-slug: ImJay1527/airports-routes-service
+  tags:
+    - java
+    - spring-boot
+    - cqrs
+    - transactional-outbox
+    - saga
+spec:
+  type: service
+  lifecycle: production
+  owner: group-8-afonso
+  system: aisafe-flight-management
+  providesApis:
+    - airports-routes-api
+    - airports-saga-t2-api
+  dependsOn:
+    - resource:default/airports-db
+    - resource:default/rabbitmq
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: airports-routes-api
+  description: REST API for airports, runways, operational status and flight routes
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group-8-afonso
+  system: aisafe-flight-management
+  definition:
+    $text: /v3/api-docs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: airports-saga-t2-api
+  description: >
+    SFO saga step T2 over RabbitMQ: ReserveSlot and ReleaseSlot commands on saga.sfo.t2.command and
+    saga.sfo.t2.compensate, replies on saga.sfo.t2.reply
+spec:
+  type: asyncapi
+  lifecycle: production
+  owner: group-8-afonso
+  system: aisafe-flight-management
+  definition:
+    $text: ./docs/service-contracts.md
