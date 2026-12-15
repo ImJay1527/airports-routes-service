@@ -1,0 +1,65 @@
+package pt.isep.sidis.airports.ops;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.RabbitMQContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.MountableFile;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+/**
+ * WP4: with the tls and amqps profiles the service talks to a broker that only offers AMQPS.
+ * The broker, set up like the group's one (TLS 1.3 only, no plain listener), uses a throwaway self-signed certificate for localhost (src/test/resources/amqps, tests only);
+ * the client bundle of the tls profile is pointed at a truststore holding it.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@ActiveProfiles({"tls", "amqps"})
+class AmqpsConnectionTest {
+
+    @Container
+    static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:3-management")
+            .withCopyFileToContainer(MountableFile.forClasspathResource("amqps/broker.key", 0644),
+                    "/etc/rabbitmq/certs/broker.key")
+            .withCopyFileToContainer(MountableFile.forClasspathResource("amqps/broker.crt", 0644),
+                    "/etc/rabbitmq/certs/broker.crt")
+            .withRabbitMQConfigSysctl(MountableFile.forClasspathResource("amqps/rabbitmq.conf"));
+
+    @DynamicPropertySource
+    static void amqps(DynamicPropertyRegistry registry) {
+        registry.add("spring.rabbitmq.host", RABBIT::getHost);
+        registry.add("spring.rabbitmq.port", RABBIT::getAmqpsPort);
+        registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
+        registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
+        registry.add("spring.ssl.bundle.jks.client.truststore.location", () -> "classpath:amqps/truststore.p12");
+        registry.add("spring.ssl.bundle.jks.client.truststore.password", () -> "changeit");
+    }
+
+    @Autowired private RabbitTemplate rabbitTemplate;
+    @Autowired private RabbitAdmin rabbitAdmin;
+
+    @Test
+    void sendsAndReceivesOverAmqps() {
+        rabbitAdmin.declareQueue(new Queue("test.amqps", false));
+
+        rabbitTemplate.send("", "test.amqps", MessageBuilder.withBody("over TLS".getBytes(StandardCharsets.UTF_8)).build());
+
+        Message m = rabbitTemplate.receive("test.amqps", 10_000);
+        assertNotNull(m, "no message: the TLS connection to the broker failed");
+        assertEquals("over TLS", new String(m.getBody(), StandardCharsets.UTF_8));
+    }
+}
