@@ -1,0 +1,83 @@
+# PostgreSQL owned by airports-routes-service and shared by all its replicas in Kubernetes (ADR-6):
+# the departure slots of step T2 must be counted in one place.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: airports-db
+  namespace: aisafe
+  labels:
+    app: airports-db
+spec:
+  serviceName: airports-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airports-db
+  template:
+    metadata:
+      labels:
+        app: airports-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_DB
+              value: airports
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: airports-routes-secrets
+                  key: DB_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: airports-routes-secrets
+                  key: DB_PASSWORD
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airports-db
+  namespace: aisafe
+  labels:
+    app: airports-db
+spec:
+  clusterIP: None
+  selector:
+    app: airports-db
+  ports:
+    - port: 5432
+      targetPort: 5432
+      name: postgres
