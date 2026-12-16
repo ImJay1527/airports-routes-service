@@ -1,0 +1,21 @@
+# Non-secret settings shared by every airports-routes-service replica in the aisafe namespace.
+# Credentials and the TLS store password live in airports-routes-secrets (see secret.template.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airports-routes-config
+  namespace: aisafe
+  labels:
+    app: airports-routes-service
+data:
+  SPRING_PROFILES_ACTIVE: "postgres,tls,amqps,json-logs"
+  DB_URL: "jdbc:postgresql://airports-db:5432/airports"
+  DDL_AUTO: "update"
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_PORT: "5671"
+  RABBITMQ_EXCHANGE: "aisafe.events"
+  RABBITMQ_LISTENER_AUTO_STARTUP: "true"
+  RABBIT_HEALTH_ENABLED: "true"
+  # Keystore and truststore are mounted from a secret at this path by the workload.
+  SSL_KEYSTORE: "file:/etc/airports/certs/airports.p12"
+  SSL_TRUSTSTORE: "file:/etc/airports/certs/truststore.p12"
