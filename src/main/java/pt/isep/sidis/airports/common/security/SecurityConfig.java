@@ -1,6 +1,9 @@
 package pt.isep.sidis.airports.common.security;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -18,10 +21,13 @@ public class SecurityConfig {
 
     private final AuthTokenFilter authTokenFilter;
     private final AuditLogFilter auditLogFilter;
+    private final ObjectProvider<JwtDecoder> keycloakDecoder;
 
-    public SecurityConfig(AuthTokenFilter authTokenFilter, AuditLogFilter auditLogFilter) {
+    public SecurityConfig(AuthTokenFilter authTokenFilter, AuditLogFilter auditLogFilter,
+                          ObjectProvider<JwtDecoder> keycloakDecoder) {
         this.authTokenFilter = authTokenFilter;
         this.auditLogFilter = auditLogFilter;
+        this.keycloakDecoder = keycloakDecoder;
     }
 
     @Bean
@@ -41,8 +47,18 @@ public class SecurityConfig {
                         .requestMatchers("/internal/**").hasRole(JwtUtils.SERVICE_ROLE)
                         .anyRequest().authenticated());
 
-        http.addFilterBefore(authTokenFilter, UsernamePasswordAuthenticationFilter.class);
-        http.addFilterAfter(auditLogFilter, AuthTokenFilter.class);
+        JwtDecoder decoder = keycloakDecoder.getIfAvailable();
+        if (decoder != null) {
+            // oauth2 profile: Keycloak access tokens only
+            http.oauth2ResourceServer(o -> o
+                    .authenticationEntryPoint((req, res, ex) ->
+                            res.sendError(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized"))
+                    .jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(new KeycloakRolesConverter())));
+            http.addFilterAfter(auditLogFilter, BearerTokenAuthenticationFilter.class);
+        } else {
+            http.addFilterBefore(authTokenFilter, UsernamePasswordAuthenticationFilter.class);
+            http.addFilterAfter(auditLogFilter, AuthTokenFilter.class);
+        }
         return http.build();
     }
 
