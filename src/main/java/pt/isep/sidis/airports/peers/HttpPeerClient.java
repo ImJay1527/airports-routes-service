@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import pt.isep.sidis.airports.cluster.ClusterConfig;
-import pt.isep.sidis.airports.common.security.JwtUtils;
+import pt.isep.sidis.airports.common.security.ServiceTokenSource;
 import pt.isep.sidis.airports.internal.AirportInfo;
 import pt.isep.sidis.airports.internal.RouteInfo;
 
@@ -31,17 +31,17 @@ public class HttpPeerClient implements PeerClient {
     private static final Logger log = LoggerFactory.getLogger(HttpPeerClient.class);
 
     private final ClusterConfig clusterConfig;
-    private final JwtUtils jwtUtils;
+    private final ServiceTokenSource serviceTokenSource;
     private final RestClient restClient;
 
     @Autowired
     public HttpPeerClient(ClusterConfig clusterConfig,
-                          JwtUtils jwtUtils,
+                          ServiceTokenSource serviceTokenSource,
                           @Autowired(required = false) SslBundles sslBundles,
                           @Value("${sidis.tls.client-bundle:}") String clientBundleName,
                           @Value("${airports.peer-timeout-ms:1500}") long timeoutMs) {
         this.clusterConfig = clusterConfig;
-        this.jwtUtils = jwtUtils;
+        this.serviceTokenSource = serviceTokenSource;
 
         HttpClient.Builder clientBuilder = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(timeoutMs));
@@ -68,14 +68,14 @@ public class HttpPeerClient implements PeerClient {
     }
 
     public HttpPeerClient(ClusterConfig clusterConfig,
-                          JwtUtils jwtUtils,
+                          ServiceTokenSource serviceTokenSource,
                           long timeoutMs) {
-        this(clusterConfig, jwtUtils, null, null, timeoutMs);
+        this(clusterConfig, serviceTokenSource, null, null, timeoutMs);
     }
 
-    public HttpPeerClient(ClusterConfig clusterConfig, JwtUtils jwtUtils, RestClient restClient) {
+    public HttpPeerClient(ClusterConfig clusterConfig, ServiceTokenSource serviceTokenSource, RestClient restClient) {
         this.clusterConfig = clusterConfig;
-        this.jwtUtils = jwtUtils;
+        this.serviceTokenSource = serviceTokenSource;
         this.restClient = restClient;
     }
 
@@ -89,7 +89,7 @@ public class HttpPeerClient implements PeerClient {
             return Optional.empty();
         }
 
-        String serviceToken = "Bearer " + jwtUtils.generateServiceToken(clusterConfig.getSelfName());
+        String serviceToken = serviceTokenSource.bearer();
 
         for (String peerUrl : clusterConfig.getPeerUrls()) {
             try {
@@ -126,7 +126,7 @@ public class HttpPeerClient implements PeerClient {
             return Optional.empty();
         }
 
-        String serviceToken = "Bearer " + jwtUtils.generateServiceToken(clusterConfig.getSelfName());
+        String serviceToken = serviceTokenSource.bearer();
 
         for (String peerUrl : clusterConfig.getPeerUrls()) {
             try {

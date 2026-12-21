@@ -56,7 +56,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
         @ApiResponse(responseCode = "404", description = "Origin or destination airport not found")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ATCC', 'ADMIN', 'FLIGHT_PLANNER')")
     @PostMapping
     public ResponseEntity<FlightRouteResponseDTO> createRoute(@Valid @RequestBody CreateFlightRouteDTO dto) {
         FlightRouteResponseDTO response = flightRouteCommandHandler.handle(new CreateFlightRouteCommand(dto));
@@ -71,7 +71,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
         @ApiResponse(responseCode = "404", description = "Flight route not found")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @GetMapping("/{id}/history")
     public ResponseEntity<List<FlightRouteResponseDTO.RouteHistoryDTO>> getRouteHistory(
             @PathVariable("id") String routeId) {
@@ -87,7 +87,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "404", description = "Flight route not found"),
         @ApiResponse(responseCode = "409", description = "Route is already deactivated")
     })
-    @PreAuthorize("hasRole('ATCC') or hasRole('BACKOFFICE_OPERATOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC', 'ADMIN', 'FLIGHT_PLANNER')")
     @PatchMapping("/{id}/deactivate")
     public ResponseEntity<FlightRouteResponseDTO> deactivateRoute(@PathVariable("id") String routeId) {
         FlightRouteResponseDTO response = flightRouteCommandHandler.handle(
@@ -106,7 +106,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "404", description = "Flight route not found"),
         @ApiResponse(responseCode = "409", description = "Concurrency conflict (stale version) or route is deactivated")
     })
-    @PreAuthorize("hasRole('ATCC') or hasRole('BACKOFFICE_OPERATOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC', 'ADMIN', 'FLIGHT_PLANNER')")
     @PutMapping("/{id}")
     public ResponseEntity<FlightRouteResponseDTO> updateRoute(
             @PathVariable("id") String routeId,
@@ -123,7 +123,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
         @ApiResponse(responseCode = "404", description = "Flight route not found")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @GetMapping("/{id}")
     public ResponseEntity<FlightRouteResponseDTO> getRouteById(@PathVariable("id") String routeId) {
         return ResponseEntity.ok(flightRouteQueryService.getRouteById(routeId));
@@ -139,7 +139,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
         @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @GetMapping
     public ResponseEntity<PagedModel<EntityModel<FlightRouteResponseDTO>>> searchRoutes(
             @RequestParam(required = false) String originIata,
@@ -170,7 +170,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
         @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @GetMapping("/network/total-distance")
     public ResponseEntity<NetworkDistanceResponseDTO> getTotalNetworkDistance() {
 
@@ -192,7 +192,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
         @ApiResponse(responseCode = "404", description = "Origin or destination airport not found")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @GetMapping("/alternatives")
     public ResponseEntity<List<AlternativeRouteResponseDTO>> getAlternativeRoutes(
             @RequestParam String originIata,
@@ -220,7 +220,7 @@ public class FlightRouteController {
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
         @ApiResponse(responseCode = "403", description = "Insufficient role — BACKOFFICE_OPERATOR required")
     })
-    @PreAuthorize("hasRole('BACKOFFICE_OPERATOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN', 'AUDITOR')")
     @GetMapping("/export")
     public ResponseEntity<String> exportRouteNetwork(@RequestParam String format) {
         return switch (format.toLowerCase()) {

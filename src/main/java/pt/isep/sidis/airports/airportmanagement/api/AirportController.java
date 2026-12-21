@@ -64,7 +64,7 @@ public class AirportController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('BACKOFFICE_OPERATOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN')")
     @Operation(summary = "US106 - Create a new Airport (CQRS Command)")
     public ResponseEntity<AirportViewDTO> createAirport(@Valid @RequestBody CreateAirportRequestDTO request) {
         Airport createdAirport = airportCommandHandler.handle(new CreateAirportCommand(request));
@@ -72,7 +72,7 @@ public class AirportController {
     }
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('BACKOFFICE_OPERATOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN', 'AUDITOR')")
     @Operation(summary = "US225 - Bulk import airports from a CSV file",
             description = "Accepts a CSV file (multipart/form-data, field name 'file'). Each row is created " +
                     "through the same path as US106 (POST /api/airports), so the same validation rules apply. " +
@@ -93,7 +93,7 @@ public class AirportController {
     }
 
     @GetMapping("/{iataCode}")
-    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @Operation(summary = "US107 - Get details of a specific Airport (CQRS Query)")
     public ResponseEntity<AirportViewDTO> getAirportDetails(@PathVariable("iataCode") String iataCode) {
         Airport airport = airportQueryService.getAirportByIata(iataCode);
@@ -101,7 +101,7 @@ public class AirportController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC', 'ADMIN', 'FLIGHT_PLANNER')")
     @Operation(summary = "US108 - View a list of airports with optional filtering (CQRS Query)")
     public ResponseEntity<CollectionModel<AirportViewDTO>> getAllAirports(
             @RequestParam(required = false) String country,
@@ -113,7 +113,7 @@ public class AirportController {
     }
 
     @PatchMapping("/{iataCode}/status")
-    @PreAuthorize("hasRole('BACKOFFICE_OPERATOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN')")
     @Operation(summary = "US109 - Change the operational status of an Airport (CQRS Command with Optimistic Locking)")
     public ResponseEntity<AirportViewDTO> changeOperationalStatus(
             @PathVariable("iataCode") String iataCode,
@@ -126,7 +126,7 @@ public class AirportController {
     }
 
     @PostMapping("/{iataCode}/certifications")
-    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC', 'ADMIN', 'FLIGHT_PLANNER')")
     @Operation(summary = "US106a - Add an airplane certification to an Airport (CQRS Command)")
     public ResponseEntity<AirportViewDTO> addAirplaneCertification(
             @PathVariable("iataCode") String iataCode,
@@ -139,7 +139,7 @@ public class AirportController {
     }
 
     @PatchMapping("/{iataCode}/details")
-    @PreAuthorize("hasRole('BACKOFFICE_OPERATOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN', 'AUDITOR')")
     @Operation(summary = "US208 - Update airport details including operational hours and contact information (CQRS Command)")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Airport details updated successfully")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid input data")
@@ -154,7 +154,7 @@ public class AirportController {
         return ResponseEntity.ok(airportModelAssembler.toModel(updatedAirport));
     }
 
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @GetMapping("/{iataCode}/routes")
     @Operation(summary = "US209 - View all routes that depart from or arrive at a specific airport (CQRS Query)")
     public ResponseEntity<PagedModel<EntityModel<FlightRouteResponseDTO>>> getRoutesByAirport(
@@ -169,7 +169,7 @@ public class AirportController {
         return ResponseEntity.ok(pagedAssembler.toModel(responsePage));
     }
 
-    @PreAuthorize("hasRole('BACKOFFICE_OPERATOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN', 'AUDITOR')")
     @GetMapping("/statistics/busiest")
     @Operation(summary = "US210 - Generate statistics on the busiest airports by number of routes (CQRS Query)")
     public ResponseEntity<CollectionModel<BusiestAirportDTO>> getBusiestAirports() {
@@ -185,7 +185,7 @@ public class AirportController {
         return ResponseEntity.ok(model);
     }
 
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @GetMapping("/grouped")
     @Operation(summary = "US211 - View airports grouped by region or country (CQRS Query)")
     public ResponseEntity<Map<String, CollectionModel<AirportViewDTO>>> getAirportsGroupedBy(

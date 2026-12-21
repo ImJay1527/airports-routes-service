@@ -8,7 +8,7 @@ metadata:
   labels:
     app: airports-routes-service
 data:
-  SPRING_PROFILES_ACTIVE: "postgres,tls,amqps,json-logs"
+  SPRING_PROFILES_ACTIVE: "postgres,tls,amqps,oauth2,json-logs"
   DB_URL: "jdbc:postgresql://airports-db:5432/airports"
   DDL_AUTO: "update"
   RABBITMQ_HOST: "rabbitmq"
@@ -19,3 +19,8 @@ data:
   # Keystore and truststore are mounted from a secret at this path by the workload.
   SSL_KEYSTORE: "file:/etc/airports/certs/airports.p12"
   SSL_TRUSTSTORE: "file:/etc/airports/certs/truststore.p12"
+  # Keycloak from the aisafe namespace (same URLs as the other services, so the token issuer matches)
+  KEYCLOAK_ISSUER_URI: "http://keycloak:8080/realms/aisafe"
+  KEYCLOAK_JWK_SET_URI: "http://keycloak:8080/realms/aisafe/protocol/openid-connect/certs"
+  KEYCLOAK_TOKEN_URI: "http://keycloak:8080/realms/aisafe/protocol/openid-connect/token"
+  OAUTH2_CLIENT_ID: "airports-routes-service"
