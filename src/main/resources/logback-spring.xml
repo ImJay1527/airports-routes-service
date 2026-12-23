@@ -6,11 +6,18 @@
     <springProperty scope="context" name="INSTANCE" source="airports.instance-name"/>
 
     <!-- Containers log one JSON object per line so the MDC fields (requestId, sagaId, traceId)
-         can be searched; local runs keep the readable Spring Boot console format. -->
+         can be searched; local runs keep the readable Spring Boot console format.
+         traceId and sagaId are in every entry (empty outside a trace or a saga), so a log query can
+         always filter on them. -->
     <springProfile name="json-logs">
         <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
             <encoder class="net.logstash.logback.encoder.LogstashEncoder">
                 <customFields>{"service":"${APP_NAME}","instance":"${INSTANCE}"}</customFields>
+                <excludeMdcKeyName>traceId</excludeMdcKeyName>
+                <excludeMdcKeyName>sagaId</excludeMdcKeyName>
+                <provider class="net.logstash.logback.composite.loggingevent.LoggingEventPatternJsonProvider">
+                    <pattern>{"traceId":"%X{traceId:-}","sagaId":"%X{sagaId:-}"}</pattern>
+                </provider>
             </encoder>
         </appender>
         <root level="INFO">
