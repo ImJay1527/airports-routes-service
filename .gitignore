@@ -7,3 +7,6 @@ target/
 logs/
 certs/
 HELP.md
+
+# filled-in copies of k8s/**/secret.template.yaml
+k8s/**/secret.yaml
