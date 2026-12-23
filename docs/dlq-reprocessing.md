@@ -51,7 +51,5 @@ accept only the two DLQs above (any other queue gives 404).
 Reprocessing is safe to repeat: replica events are applied idempotently (an existing route is not created twice)
 and T2 commands are deduplicated by `eventId` (a repeated command gets the reply it got the first time).
 
-For `saga.sfo.t2.dlq`, look up the `sagaId` in Flight Operations before reprocessing. If that saga was already
-compensated, do **not** reprocess its T2 command: the compensation found no slot to release, so the late command
-would reserve a slot that nothing releases. Drop that message instead (RabbitMQ management UI, queue
-`saga.sfo.t2.dlq`, *Get messages* with *Reject requeue false*; the DLQ has no DLX, so it is discarded).
+For `saga.sfo.t2.dlq` this also holds when the saga was compensated in the meantime: a reserve command for a saga
+whose compensation was already handled is answered `REJECTED` ("Saga already compensated") and reserves nothing.

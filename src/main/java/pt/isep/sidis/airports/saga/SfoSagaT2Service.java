@@ -72,6 +72,11 @@ public class SfoSagaT2Service {
             Optional<FlightRoute> route = command.routeId() == null
                     ? Optional.empty() : routeRepository.findById(command.routeId());
             String rejection = validate(command, route);
+            // A compensation that overtook its command (or a command reprocessed from the DLQ after the saga was
+            // compensated) must not reserve a slot: nothing would ever release it.
+            if (rejection == null && processedRepository.existsBySagaIdAndResult(command.sagaId(), "RELEASED")) {
+                rejection = "Saga already compensated";
+            }
             if (rejection != null) {
                 result = "REJECTED";
                 reason = rejection;

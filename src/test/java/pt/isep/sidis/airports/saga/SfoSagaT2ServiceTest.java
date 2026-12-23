@@ -101,4 +101,17 @@ class SfoSagaT2ServiceTest {
         assertEquals(DepartureSlotReservation.Status.RELEASED,
                 reservations.findBySagaId("saga-comp").orElseThrow().getStatus());
     }
+
+    @Test
+    void commandArrivingAfterItsCompensationReservesNothing() {
+        SfoSagaT2Command release = new SfoSagaT2Command("saga-late", UUID.randomUUID().toString(), "T2",
+                "ReleaseSlot", "route-opo-lis", "TP100", DEP, null, null, null);
+        assertEquals("RELEASED", handle(release).result());
+
+        SfoSagaT2Reply late = handle(reserve("saga-late", "route-opo-lis", "CAT_C", 2100));
+
+        assertEquals("REJECTED", late.result());
+        assertEquals("Saga already compensated", late.reason());
+        assertTrue(reservations.findBySagaId("saga-late").isEmpty());
+    }
 }
