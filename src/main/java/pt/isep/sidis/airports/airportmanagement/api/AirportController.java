@@ -72,7 +72,7 @@ public class AirportController {
     }
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN', 'AUDITOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN')")
     @Operation(summary = "US225 - Bulk import airports from a CSV file",
             description = "Accepts a CSV file (multipart/form-data, field name 'file'). Each row is created " +
                     "through the same path as US106 (POST /api/airports), so the same validation rules apply. " +
@@ -101,7 +101,7 @@ public class AirportController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC', 'ADMIN', 'FLIGHT_PLANNER')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ATCC', 'ADMIN', 'FLIGHT_PLANNER', 'AUDITOR')")
     @Operation(summary = "US108 - View a list of airports with optional filtering (CQRS Query)")
     public ResponseEntity<CollectionModel<AirportViewDTO>> getAllAirports(
             @RequestParam(required = false) String country,
@@ -139,7 +139,7 @@ public class AirportController {
     }
 
     @PatchMapping("/{iataCode}/details")
-    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN', 'AUDITOR')")
+    @PreAuthorize("hasAnyRole('BACKOFFICE_OPERATOR', 'ADMIN')")
     @Operation(summary = "US208 - Update airport details including operational hours and contact information (CQRS Command)")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Airport details updated successfully")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid input data")
