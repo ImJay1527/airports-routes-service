@@ -1,0 +1,37 @@
+%% A3 WP1 b: GAUM Saga (designed, not implemented) as a choreography over exchange aisafe.events
+sequenceDiagram
+    autonumber
+    actor Eng as Maintenance engineer
+    participant AM as aircraft-maintenance-service
+    participant MQ as RabbitMQ (aisafe.events)
+    participant FO as flight-operations-service
+    participant AR as airports-routes-service
+
+    Eng->>AM: POST unscheduled maintenance (aircraft CS-TNM)
+    Note over AM: L1 (one append to the aircraft stream + outbox):<br/>MaintenanceRecorded, AircraftGrounded,<br/>ReservationReleased for every future reservation
+    AM-->>Eng: 201 Created (gaumId)
+    AM->>MQ: aircraft.grounded {gaumId, registration, groundedAt}
+
+    MQ->>FO: aircraft.grounded
+    Note over FO: L2 (one local transaction + outbox):<br/>every PENDING / SCHEDULED operation of CS-TNM<br/>departing after groundedAt -> CANCELLED (reason GROUNDED)
+    loop one event per cancelled operation
+        FO->>MQ: flight.cancelled {gaumId, sfoSagaId, flightNumber, reason GROUNDED}
+    end
+
+    MQ->>AR: flight.cancelled (reason GROUNDED)
+    Note over AR: L3 (per event): release the departure slot reserved by sfoSagaId
+    AR->>MQ: airport.slot.released {gaumId, sfoSagaId, airport, slotHour}
+
+    MQ->>AM: flight.cancelled
+    Note over AM: idempotent: reservation already released in L1
+
+    alt a consumer fails (database down, bug)
+        MQ-->>FO: redelivered by retries, then DLQ
+        Note over FO,AR: L2 and L3 are retriable: no compensation,<br/>the message is reprocessed from the DLQ until it succeeds
+    end
+
+    opt maintenance record created by mistake (operator decision)
+        Eng->>AM: POST return to service
+        AM->>MQ: aircraft.returned.to.service {gaumId}
+        Note over FO,AR: cancelled operations stay cancelled:<br/>they are rescheduled with new SFO Sagas
+    end
