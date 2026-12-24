@@ -1,5 +1,6 @@
 package pt.isep.sidis.airports.bootstrap;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,13 +16,17 @@ public class Bootstrapper implements CommandLineRunner {
     private final AirportRepository airportRepository;
     private final FlightRouteRepository flightRouteRepository;
     private final ClusterConfig clusterConfig;
+    /** k3s: the replicas share one database, so the whole catalog is seeded once instead of one partition each. */
+    private final boolean seedAllPartitions;
 
     public Bootstrapper(AirportRepository airportRepository,
                         FlightRouteRepository flightRouteRepository,
-                        ClusterConfig clusterConfig) {
+                        ClusterConfig clusterConfig,
+                        @Value("${airports.seed.all-partitions:false}") boolean seedAllPartitions) {
         this.airportRepository = airportRepository;
         this.flightRouteRepository = flightRouteRepository;
         this.clusterConfig = clusterConfig;
+        this.seedAllPartitions = seedAllPartitions;
     }
 
     @Override
@@ -70,7 +75,7 @@ public class Bootstrapper implements CommandLineRunner {
 
             // Sharded / partition-specific data to demonstrate P2P forwarding
             String self = clusterConfig.getSelfName();
-            if (self != null && (self.contains("1") || self.equalsIgnoreCase("default"))) {
+            if (seedAllPartitions || (self != null && (self.contains("1") || self.equalsIgnoreCase("default")))) {
                 Location locBcn = new Location("Catalunya", "Espanha", "Barcelona", new GPSCoordinates(41.2974, 2.0833));
                 Airport bcn = new Airport(new IATACode("BCN"), "El Prat", locBcn, new Timezone("UTC+02:00"));
                 bcn.addCertification("A320neo");
@@ -80,7 +85,7 @@ public class Bootstrapper implements CommandLineRunner {
             airportRepository.save(bcn);
             }
 
-            if (self != null && self.contains("2")) {
+            if (seedAllPartitions || (self != null && self.contains("2"))) {
                 Location locFao = new Location("Algarve", "Portugal", "Faro", new GPSCoordinates(37.0144, -7.9659));
                 Airport fao = new Airport(new IATACode("FAO"), "Gago Coutinho", locFao, new Timezone("UTC+01:00"));
                 fao.addCertification("A320neo");

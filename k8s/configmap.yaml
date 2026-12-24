@@ -24,3 +24,6 @@ data:
   KEYCLOAK_JWK_SET_URI: "http://keycloak:8080/realms/aisafe/protocol/openid-connect/certs"
   KEYCLOAK_TOKEN_URI: "http://keycloak:8080/realms/aisafe/protocol/openid-connect/token"
   OAUTH2_CLIENT_ID: "airports-routes-service"
+  # One shared database: seed the whole catalog; event queues of pods that are gone expire after 10 min
+  SEED_ALL_PARTITIONS: "true"
+  REPLICA_QUEUE_EXPIRES_MS: "600000"

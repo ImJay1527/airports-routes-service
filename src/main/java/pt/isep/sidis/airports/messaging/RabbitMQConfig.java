@@ -57,15 +57,21 @@ public class RabbitMQConfig {
     /**
      * Dedicated queue per replica instance (Publish/Subscribe pattern).
      * Configured with DLX, DLQ routing, message TTL, and max-length to fulfill Point 5.
+     * In k3s the instance name is the pod name, which changes on every restart: with expires-ms set, RabbitMQ
+     * deletes the queue of a pod that is gone after that long without a consumer (off by default).
      */
     @Bean
-    public Queue replicaQueue(@Value("${airports.instance-name:instance1}") String instanceName) {
-        return QueueBuilder.durable("airports.events." + instanceName)
+    public Queue replicaQueue(@Value("${airports.instance-name:instance1}") String instanceName,
+                              @Value("${airports.replica-queue.expires-ms:0}") long expiresMs) {
+        QueueBuilder builder = QueueBuilder.durable("airports.events." + instanceName)
                 .withArgument("x-dead-letter-exchange", DLX_NAME)
                 .withArgument("x-dead-letter-routing-key", DLQ_NAME)
                 .withArgument("x-max-length", 1000)
-                .withArgument("x-message-ttl", 86400000)
-                .build();
+                .withArgument("x-message-ttl", 86400000);
+        if (expiresMs > 0) {
+            builder.withArgument("x-expires", expiresMs);
+        }
+        return builder.build();
     }
 
     @Bean
