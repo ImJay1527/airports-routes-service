@@ -69,7 +69,8 @@ public class OutboxDispatcher {
 
     public void dispatchPending() {
         transactionTemplate.executeWithoutResult(status -> {
-            List<OutboxEvent> pending = outboxRepository.findTop50ByStatusOrderByIdAsc("PENDING");
+            // locked until the end of this transaction, after the sends and deletes: another replica skips them
+            List<OutboxEvent> pending = outboxRepository.lockNextPending();
             if (pending.isEmpty()) {
                 return;
             }
