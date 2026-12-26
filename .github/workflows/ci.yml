@@ -27,9 +27,6 @@ jobs:
       - name: Validate Kubernetes manifests
         run: docker run --rm -v "$PWD/k8s:/k8s:ro" ghcr.io/yannh/kubeconform:latest -strict -summary /k8s
 
-      - name: Generate the development PKI for the TLS tests
-        run: ./scripts/generate-dev-certs.sh
-
       # unit, integration (Testcontainers: RabbitMQ, AMQPS, PostgreSQL), Pact provider, OpenAPI contract; packages the JAR
       - name: Build, test and package
         run: ./mvnw -B verify

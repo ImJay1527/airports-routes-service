@@ -47,8 +47,13 @@ class AmqpsConnectionTest {
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpsPort);
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
-        registry.add("spring.ssl.bundle.jks.client.truststore.location", () -> CERTS.truststore.toUri().toString());
-        registry.add("spring.ssl.bundle.jks.client.truststore.password", () -> TestBrokerCertificate.PASSWORD);
+        // the tls profile's stores: the client trusts the broker's certificate; the keystores (server, and client for
+        // mutual TLS) only need to exist, so they reuse the broker's key
+        registry.add("SSL_TRUSTSTORE", () -> CERTS.truststore.toUri().toString());
+        registry.add("SSL_KEYSTORE", () -> CERTS.keystore.toUri().toString());
+        registry.add("SSL_PASSWORD", () -> TestBrokerCertificate.PASSWORD);
+        registry.add("spring.ssl.bundle.jks.server.key.alias", () -> "broker");
+        registry.add("spring.ssl.bundle.jks.client.key.alias", () -> "broker");
     }
 
     @Autowired private RabbitTemplate rabbitTemplate;

@@ -38,7 +38,7 @@ spec:
   owner: group-8-afonso
   system: aisafe-flight-management
   definition:
-    $text: /v3/api-docs
+    $text: ./docs/openapi.json
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API

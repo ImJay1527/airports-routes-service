@@ -10,6 +10,7 @@ import java.security.Key;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.util.Base64;
+import java.util.UUID;
 
 /**
  * A throwaway self-signed certificate for a test broker on localhost, generated when the test runs, so that no
@@ -18,23 +19,26 @@ import java.util.Base64;
  */
 final class TestBrokerCertificate {
 
-    static final String PASSWORD = "changeit";
+    static final String PASSWORD = UUID.randomUUID().toString();
 
     final Path key;
     final Path certificate;
     final Path truststore;
+    /** The same key and certificate as a PKCS12 keystore (alias {@code broker}). */
+    final Path keystore;
 
     private TestBrokerCertificate(Path dir) {
         this.key = dir.resolve("broker.key");
         this.certificate = dir.resolve("broker.crt");
         this.truststore = dir.resolve("truststore.p12");
+        this.keystore = dir.resolve("broker.p12");
     }
 
     static TestBrokerCertificate generate() {
         try {
             Path dir = Files.createTempDirectory("amqps-test-");
             TestBrokerCertificate certs = new TestBrokerCertificate(dir);
-            Path keystore = dir.resolve("broker.p12");
+            Path keystore = certs.keystore;
             keytool("-genkeypair", "-alias", "broker", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
                     "-dname", "CN=localhost", "-ext", "SAN=dns:localhost,ip:127.0.0.1",
                     "-keystore", keystore.toString(), "-storetype", "PKCS12", "-storepass", PASSWORD);
