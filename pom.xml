@@ -144,6 +144,19 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>au.com.dius.pact.provider</groupId>
+            <artifactId>junit5</artifactId>
+            <version>4.6.14</version>
+            <scope>test</scope>
+            <exclusions>
+                <!-- with it on the classpath Spring HATEOAS renames the _embedded lists in tests -->
+                <exclusion>
+                    <groupId>org.atteo</groupId>
+                    <artifactId>evo-inflector</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
             <groupId>org.awaitility</groupId>
             <artifactId>awaitility</artifactId>
             <scope>test</scope>
