@@ -22,12 +22,15 @@ public class SecurityConfig {
     private final AuthTokenFilter authTokenFilter;
     private final AuditLogFilter auditLogFilter;
     private final ObjectProvider<JwtDecoder> keycloakDecoder;
+    private final ObjectProvider<InternalMtlsFilter> internalMtlsFilter;
 
     public SecurityConfig(AuthTokenFilter authTokenFilter, AuditLogFilter auditLogFilter,
-                          ObjectProvider<JwtDecoder> keycloakDecoder) {
+                          ObjectProvider<JwtDecoder> keycloakDecoder,
+                          ObjectProvider<InternalMtlsFilter> internalMtlsFilter) {
         this.authTokenFilter = authTokenFilter;
         this.auditLogFilter = auditLogFilter;
         this.keycloakDecoder = keycloakDecoder;
+        this.internalMtlsFilter = internalMtlsFilter;
     }
 
     @Bean
@@ -59,6 +62,8 @@ public class SecurityConfig {
             http.addFilterBefore(authTokenFilter, UsernamePasswordAuthenticationFilter.class);
             http.addFilterAfter(auditLogFilter, AuthTokenFilter.class);
         }
+        // tls profile: /internal/** also needs the client certificate of an allowed service
+        internalMtlsFilter.ifAvailable(filter -> http.addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class));
         return http.build();
     }
 
