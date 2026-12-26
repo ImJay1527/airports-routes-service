@@ -14,7 +14,7 @@
 #   airports-2: http://localhost:8092  (DB: localhost:5435)
 
 x-common-env: &common-env
-  JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (same value in every service)}
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: 5672
   RABBITMQ_USER: guest

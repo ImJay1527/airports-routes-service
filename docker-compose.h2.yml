@@ -9,7 +9,7 @@ services:
     restart: unless-stopped
     ports: ["8082:8082"]
     environment:
-      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (same value in every service)}
       SPRING_PROFILES_ACTIVE: instance1
       INSTANCE_NAME: instance1
       PORT: 8082
@@ -26,7 +26,7 @@ services:
     restart: unless-stopped
     ports: ["8092:8082"]
     environment:
-      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (same value in every service)}
       SPRING_PROFILES_ACTIVE: instance2
       INSTANCE_NAME: instance2
       PORT: 8082
