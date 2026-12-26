@@ -1,99 +1,80 @@
 # Failure experiments (A3 WP3)
 
-Two experiments, run in the group's k3s cluster (namespace `aisafe`) with the observability stack of
-`k8s/observability/`. Each one states the hypothesis, the steady state, the injected fault, the observed behaviour
-and the evidence. The *Observed* and *Evidence* sections are filled in when the experiment is run.
+Both experiments are automated in the flight-operations-service repository and run on the system deployed by its
+`./k8s/deploy.sh` (namespace `aisafe`, with the observability stack of `k8s/observability/`):
 
-Load used by both: a loop that starts one SFO Saga per second through the Flight Operations API (Postman runner
-or `curl` in a loop) for the whole experiment, with routes and departures spread so that most sagas succeed.
+```bash
+python3 k8s/experiments.py participant   # Experiment 1
+python3 k8s/experiments.py airports      # Experiment 2 (F3)
+```
 
-## Steady state (both experiments)
+Each script measures the steady state, injects the fault, checks its hypothesis (exit code 1 if it does not hold),
+always starts the stopped service again, and writes what it observed, with UTC times, saga ids and trace ids, to
+`evidence/`. Take the Grafana and Jaeger captures right after each run: Jaeger keeps traces in memory and loses them
+if it restarts.
 
-Measured in Grafana ("AISafe overview") and Prometheus during 5 minutes before the fault:
-
-| Indicator | Expected value |
-|---|---|
-| sagas started vs ended (completed + compensated) | equal, within a few seconds |
-| sagas left in `PENDING` | 0 |
-| departure slots `RESERVED` vs operations `SCHEDULED` | equal (no slot without a flight, no flight without a slot) |
-| depth of `saga.sfo.t2.commands` | close to 0 |
-| messages in `airports.events.dlq` and `saga.sfo.t2.dlq` | 0 |
-| p95 latency of the APIs | below 500 ms (alert `HighP95Latency` not firing) |
+**Steady state** (measured by both scripts before the fault): 5 SFO sagas started through the API all end
+`SCHEDULED`, and the queries of Flight Operations answer `200` without the `X-Data-Stale` header. In Grafana
+("AISafe overview"): saga counters with started equal to completed, queue depth close to 0, no breaker open, p95
+below 500 ms.
 
 ---
 
-## Experiment 1: stopping a participant instance in the middle of an SFO Saga
+## Experiment 1: a participant stops in the middle of an SFO saga
 
-**Participant stopped:** one replica of Airports & Routes (step T2). The T2 command queue is shared by the replicas,
-and a command is acknowledged only after its local transaction commits.
+**Participant stopped:** Aircraft & Maintenance (step T3), deployment `aircraft-maintenance-service` with 2
+replicas.
 
-**Hypothesis.** When the replica is killed while it holds T2 commands that are not yet acknowledged, the broker
-gives those commands to the remaining replicas. Every saga in progress still ends (completed or compensated), no
-saga stays `PENDING`, and no slot is reserved twice for the same saga. A command the killed replica had already
-committed but not yet acknowledged is processed again and answered with the stored reply.
+**Hypothesis.** Stopping one instance goes unnoticed, because the other one handles its commands. With no instance
+at all, the sagas wait in `AWAITING_T3` (the command waits in a durable queue) and end by themselves when an
+instance is back. In both cases no aircraft is reserved twice and no flight stays `PENDING`.
 
-**Fault.**
+**Faults injected by the script.**
 
-```bash
-kubectl -n aisafe get pods -l app=airports -o wide
-date -u +%FT%TZ                                    # fault start
-kubectl -n aisafe delete pod airports-0 --grace-period=0 --force
-```
+| Fault | What the script does | What it checks |
+|---|---|---|
+| A: one instance killed while sagas run | starts 20 sagas for the same aircraft, one every 0.25 s, and force-deletes one of the two pods after the 7th | all 20 are accepted and end `SCHEDULED`; the aircraft is reserved once per saga |
+| B: no instance for 40 s | scales the deployment to 0, starts 5 sagas, waits 40 s, scales back to 2 | the 5 sagas are accepted and wait in `AWAITING_T3`; 40 s later they still wait (nothing lost or given up); after the restart they end `SCHEDULED` by themselves, with no double reservation |
 
-The StatefulSet recreates `airports-0`; the experiment ends when it is ready again.
+**Captures to take.** Grafana: saga counters and the depth of the T3 command queue during fault B. Jaeger: the
+trace of one saga that waited in fault B (its T3 span starts only after the restart). Loki: the log lines of that
+saga by `sagaId`.
 
-**What to observe.**
+**Observed.** *(to fill in from `evidence/`)*
 
-- `saga.sfo.t2.commands`: unacked messages of the killed consumer return to *Ready* and are taken by
-  `airports-1`/`airports-2`;
-- logs (Loki): `{app="airports"} |= "duplicate command"` (a redelivered command that had been committed);
-- for one saga that was in T2 at the fault: its trace in Jaeger (T2 span on one replica that ends without a
-  reply, then a T2 span on another replica) and its log lines by `sagaId`;
-- after the experiment: `RESERVED` slots equal to `SCHEDULED` operations; no saga in `PENDING`.
-
-**Observed.** *(to fill in)*
-
-**Evidence.** *(to fill in: fault timestamp, traceId and sagaId of a redelivered saga, Grafana captures of queue
-depth and saga counters, Loki query and result)*
+**Evidence.** *(to fill in: fault timestamps, sagaId and traceId of a saga that waited, captures)*
 
 ---
 
 ## Experiment 2 (F3): complete unavailability of Airports & Routes for 2 minutes
 
+**Service stopped:** Airports & Routes, deployment `airports-routes-service` with 2 replicas, scaled to 0 for
+120 s.
+
 **Hypothesis.**
 
-- Query side of Flight Operations: keeps answering with the last known airport and route data, marked as stale in
-  a response header.
-- Command side: refuses new SFO Sagas with 503 while Airports & Routes is down.
-- The Flight Operations circuit breakers for Airports & Routes open (55% of 18 calls), and the alert
-  `CircuitBreakerOpen` fires after 1 minute open.
-- Sagas already in progress do not lose their T2 commands: the commands wait in the durable queue (depth rises)
-  and are processed when the replicas come back; each saga ends completed or compensated, depending on the
-  orchestrator's timeout.
-- Replica events published meanwhile wait in each replica's own queue and are applied after the restart (TTL 24 h).
-- After recovery: readiness probes pass, the breakers go half-open and then closed, the alert resolves, and the
-  steady state is back within a few minutes. Nothing ends in a DLQ.
+- The queries of Flight Operations go on answering `200` with the last known data, marked with the header
+  `X-Data-Stale: airports-routes-service`.
+- New SFO sagas are refused with `503` (with `Retry-After`) and leave no flight behind.
+- The circuit breaker `airports-routes` of Flight Operations opens, and the alert `CircuitBreakerOpen` fires after
+  1 minute open.
+- When the service is back, everything returns to normal without anybody doing anything.
 
-**Fault.**
+**What the script does and checks.** It queries and tries to start a saga every second during the outage, and every
+2 s while the service starts again. It checks:
 
-```bash
-date -u +%FT%TZ                                    # fault start
-kubectl -n aisafe scale statefulset airports --replicas=0
-sleep 120
-kubectl -n aisafe scale statefulset airports --replicas=3
-date -u +%FT%TZ                                    # fault end
-kubectl -n aisafe rollout status statefulset airports
-```
+- every query during the outage answers `200`;
+- after the first 15 s (the time Flight Operations needs to notice), the queries are marked stale;
+- every new saga is refused with `503`, and the number of flights does not change;
+- the system goes back to normal by itself, and the sagas accepted afterwards end.
 
-**What to observe.**
+Shortly before the end of the outage, it also records the breaker state and the alerts from Prometheus.
 
-- HTTP status of new SFO requests during the fault (503) and the stale header on queries;
-- `resilience4j_circuitbreaker_state` of Flight Operations for Airports & Routes, and the Prometheus *Alerts* page
-  (pending, then firing, then resolved);
-- depth of `saga.sfo.t2.commands` and of `airports.events.<instance>` during and after the fault;
-- time from the end of the fault until the steady state is back.
+**Captures to take.** Grafana: the open-breakers panel and the request and error rates of Flight Operations during
+the outage. Prometheus (*Alerts* page): `CircuitBreakerOpen` pending, then firing, then resolved. To see it firing
+for longer than the script's 2 minutes, keep the service down for about 4 minutes. Example of a stale response,
+with its headers.
 
-**Observed.** *(to fill in)*
+**Observed.** *(to fill in from `evidence/`)*
 
-**Evidence.** *(to fill in: fault start and end timestamps, traceId of a saga that waited for T2, captures of the
-breaker panel, queue depth and alert, example stale response with its headers)*
+**Evidence.** *(to fill in: outage start and end, breaker state and alerts recorded by the script, captures)*
