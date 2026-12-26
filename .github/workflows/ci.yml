@@ -1,0 +1,75 @@
+name: Airports & Routes CI
+
+on:
+  push:
+    branches: [ main, assignment3 ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Validate Kubernetes manifests
+        run: docker run --rm -v "$PWD/k8s:/k8s:ro" ghcr.io/yannh/kubeconform:latest -strict -summary /k8s
+
+      - name: Generate the development PKI for the TLS tests
+        run: ./scripts/generate-dev-certs.sh
+
+      # unit, integration (Testcontainers: RabbitMQ, AMQPS, PostgreSQL), Pact provider, OpenAPI contract; packages the JAR
+      - name: Build, test and package
+        run: ./mvnw -B verify
+
+      - name: Build the container image and check it does not run as root
+        run: |
+          docker build -t airports-routes-service:ci .
+          USER_IN_IMAGE=$(docker inspect --format='{{.Config.User}}' airports-routes-service:ci)
+          echo "Container user: $USER_IN_IMAGE"
+          test -n "$USER_IN_IMAGE" && test "$USER_IN_IMAGE" != "root" && test "$USER_IN_IMAGE" != "0"
+
+  publish:
+    name: Publish the container image to GHCR
+    needs: [ build-and-test ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Image name (GHCR needs it in lower case)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          provenance: false
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
