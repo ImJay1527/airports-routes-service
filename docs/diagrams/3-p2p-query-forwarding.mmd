@@ -1,23 +1,18 @@
-%% Sequence Diagram: P2P HTTP GET Forwarding between Replicas
+%% Query with a local miss: peer forwarding with mutual TLS, retry and circuit breaker per peer (Assignment 3)
 sequenceDiagram
     autonumber
-    participant C as Caller (Flight Ops / Client)
-    participant A1 as airports-1 (Port 8082)
-    participant DB1 as Database 1 (Local Shard)
-    participant A2 as airports-2 (Port 8092)
-    participant DB2 as Database 2 (Remote Shard)
+    participant FO as flight-operations-service
+    participant AR1 as airports replica 1
+    participant AR2 as airports replica 2
 
-    C->>A1: GET /internal/airports/MAD<br/>Authorization: Bearer SERVICE_JWT, X-Request-Id: req-101
-    A1->>DB1: findByIataCode("MAD")
-    DB1-->>A1: Not Found (Local Shard Miss)
-
-    Note over A1: Data not held locally.<br/>Forward query to peer replica<br/>with loop-prevention header.
-
-    A1->>A2: GET /internal/airports/MAD<br/>X-Forwarded-From: airports-1, X-Request-Id: req-101
-    A2->>DB2: findByIataCode("MAD") (Local check only)
-    DB2-->>A2: Airport MAD (Found!)
-    A2-->>A1: 200 OK { iataCode: "MAD", status: "OPERATIONAL", ... }
-    
-    A1-->>C: 200 OK { iataCode: "MAD", ... }<br/>X-Data-Source: peer:airports-2
-
-    Note over A1,A2: Single distributed trace preserved across both instances via [req-101]
+    FO->>AR1: GET /internal/airports/FAO<br/>mTLS (CN=flightops), service token
+    Note over AR1: InternalMtlsFilter checks the certificate,<br/>the token must have role SERVICE
+    AR1->>AR1: local lookup: miss
+    AR1->>AR2: GET /internal/airports/FAO<br/>mTLS (CN=airports), X-Forwarded-From: replica 1
+    alt replica 2 answers within 800 ms
+        AR2-->>AR1: 200 AirportInfo
+        AR1-->>FO: 200 AirportInfo (X-Data-Source: peer)
+    else timeout or 5xx
+        Note over AR1: retry once (backoff with jitter),<br/>the peer's circuit breaker counts the failure,<br/>when open, the peer is skipped at once
+        AR1-->>FO: 404 (no peer had it)
+    end

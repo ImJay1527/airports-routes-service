@@ -1,51 +1,58 @@
-%% C4 Level 3 Component Diagram: Inside an airports-routes-service instance
+%% C4 Level 3, components inside an airports-routes-service instance (Assignment 3)
 flowchart TB
-    req(["HTTP Request"])
+    classDef filter fill:#d97706,stroke:#92400e,color:#fff;
+    classDef ctrl fill:#1168bd,stroke:#0b4884,color:#fff;
+    classDef svc fill:#2563eb,stroke:#1d4ed8,color:#fff;
+    classDef msg fill:#7c3aed,stroke:#5b21b6,color:#fff;
+    classDef repo fill:#475569,stroke:#1e293b,color:#fff;
 
-    subgraph F["Security & Tracing Filters"]
-        direction LR
-        f1["RequestTracingFilter<br/>X-Request-Id, X-Instance"] --> f2["AuthTokenFilter<br/>Validate JWT & Extract Roles"] --> f3["AuditLogFilter<br/>Audit logging (user, uri, status)"]
+    subgraph Instance["airports-routes-service instance"]
+        subgraph Chain["HTTP filter chain"]
+            direction LR
+            fTrace["RequestTracingFilter<br/>X-Request-Id, MDC"]:::filter
+            fMtls["InternalMtlsFilter<br/>/internal/** needs CN flightops or airports"]:::filter
+            fAuth["Keycloak resource server<br/>(AuthTokenFilter without oauth2)"]:::filter
+            fAudit["AuditLogFilter"]:::filter
+            fTrace --> fMtls --> fAuth --> fAudit
+        end
+
+        subgraph Api["REST"]
+            cAirport["AirportController<br/>/api/airports/**"]:::ctrl
+            cRoute["FlightRouteController<br/>/api/flight-routes/**"]:::ctrl
+            cInternal["InternalAirportsRoutesController<br/>/internal/** (role SERVICE)"]:::ctrl
+            cDlq["DeadLetterController<br/>/api/admin/dlq/{queue}"]:::ctrl
+        end
+
+        subgraph Cqrs["CQRS"]
+            cmd["Airport / FlightRoute CommandHandlers"]:::svc
+            qry["Airport / FlightRoute QueryServices"]:::svc
+        end
+
+        subgraph Saga["SFO step T2"]
+            t2l["SfoSagaT2Listener<br/>saga.sfo.t2.commands"]:::msg
+            t2s["SfoSagaT2Service<br/>route, airports, rule R2, idempotency"]:::svc
+            slots["DepartureSlotService<br/>row lock per airport"]:::svc
+        end
+
+        subgraph Messaging["Messaging"]
+            outbox["OutboxService + OutboxDispatcher<br/>FOR UPDATE SKIP LOCKED, publisher confirms"]:::msg
+            replica["ReplicaEventListener<br/>airports.events.&lt;instance&gt;"]:::msg
+            dlq["DeadLetterService<br/>inspect, reprocess (x-death)"]:::msg
+        end
+
+        peer["HttpPeerClient<br/>Resilience4j retry + circuit breaker per peer, 800 ms"]:::svc
+        tokens["ServiceTokenSource<br/>Client Credentials, cached token"]:::svc
+
+        repos[("Repositories (JPA)<br/>Airport, FlightRoute, DepartureSlotReservation,<br/>ProcessedSagaCommand, OutboxEvent")]:::repo
     end
 
-    subgraph C["Controllers"]
-        direction LR
-        c1["AirportController<br/>/api/airports/**<br/>Roles: BACKOFFICE_OPERATOR"]
-        c2["FlightRouteController<br/>/api/flight-routes/**<br/>Roles: ATCC, BACKOFFICE"]
-        c3["InternalAirportsRoutesController<br/>/internal/**<br/>Role: SERVICE"]
-    end
-
-    subgraph S["Domain Services & Clustering"]
-        direction LR
-        s1["AirportService<br/>Airports, Runways, Certifications"]
-        s2["FlightRouteService<br/>Routes, Distances, Strategies"]
-        p["PeerClient<br/>Queries peer replicas for missing shards"]
-        cl["Cluster<br/>Peer URLs & topology"]
-    end
-
-    subgraph R["Resilience Engine"]
-        direction LR
-        r1["ResilientCaller<br/>Retries + Exponential Backoff"] --> r2["EndpointHealth<br/>Circuit Breaker"]
-    end
-
-    subgraph P["Persistence Layer"]
-        direction LR
-        repoA[("AirportRepository")]
-        repoR[("FlightRouteRepository")]
-        db[("Dedicated DB<br/>(H2 / PostgreSQL)")]
-        repoA --- db
-        repoR --- db
-    end
-
-    req --> F --> C
-    c1 --> s1
-    c2 --> s2
-    c3 --> s1
-    c3 --> s2
-    c3 --> p
-    s1 --> repoA
-    s2 --> repoR
-    s1 --> p
-    s2 --> p
-    p --> cl
-    p --> R
-    R -->|"HTTPS + SERVICE JWT<br/>Forward to peer replica"| peerOut(["Peer Replica Instance"])
+    Chain --> Api
+    cAirport & cRoute --> cmd & qry
+    cInternal --> qry
+    cInternal -->|"local miss"| peer
+    peer --> tokens
+    cDlq --> dlq
+    cmd --> outbox
+    t2l --> t2s --> slots
+    t2s -->|"reply in the same transaction"| outbox
+    cmd & qry & t2s & slots & outbox & replica --> repos

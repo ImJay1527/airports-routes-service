@@ -1,33 +1,27 @@
-%% C4+1 Process View: Distributed Saga Pattern with Compensations
+%% SFO Saga step T2 (ReserveSlot) and its compensation (ReleaseSlot) over RabbitMQ (Assignment 3)
 sequenceDiagram
     autonumber
-    participant Op as Flight Dispatcher
-    participant FO as flight-operations-service
-    participant AR as airports-routes-service
-    participant AM as aircraft-maintenance-service
+    participant O as SFO orchestrator (Flight Operations)
+    participant MQ as RabbitMQ
+    participant AR as airports replica
+    participant DB as airports-db
 
-    Note over Op,FO: Step 1: Initiate Booking Saga
-    Op->>FO: POST /api/flights (Create Flight Plan)<br/>Route: route-opo-lis, Aircraft: CS-TNM
-    
-    Note over FO: Local Step: Reserve Provisional Flight Slot (State: PENDING)
-    
-    Note over FO,AR: Step 2: Validate Route & Airports
-    FO->>AR: GET /internal/routes/route-opo-lis<br/>Authorization: Bearer SERVICE_JWT
-    AR-->>FO: 200 OK [distance: 277km, status: ACTIVE, requiredModel: A320neo]
-    
-    FO->>AR: GET /internal/airports/LIS<br/>Authorization: Bearer SERVICE_JWT
-    AR-->>FO: 200 OK [status: OPERATIONAL, certifications: [A320neo, 737 MAX]]
+    O->>MQ: ReserveSlot (saga.sfo.t2.command), sagaId, eventId
+    MQ->>AR: saga.sfo.t2.commands
+    AR->>DB: already processed this eventId? (idempotency)
+    alt new command
+        AR->>DB: route active, airports open, rule R2,<br/>lock the airport row, reserve the slot
+        AR->>DB: same transaction: idempotency record + reply in the outbox
+        AR-->>MQ: reply RESERVED or REJECTED (saga.sfo.t2.reply)
+    else duplicate
+        AR-->>MQ: the same reply again
+    end
+    MQ-->>O: T2 reply
 
-    Note over FO,AM: Step 3: Validate Aircraft Airworthiness
-    FO->>AM: GET /internal/aircraft/CS-TNM<br/>Authorization: Bearer SERVICE_JWT
-    
-    alt Aircraft Maintenance Check Fails (Unavailable / Maintenance Required)
-        AM-->>FO: 422 Unprocessable Entity [status: UNDER_MAINTENANCE]
-        Note over FO: SAGA FAILURE TRIGGERED!<br/>Execute Compensating Transaction:
-        Note over FO: Compensator C1: Cancel Provisional Reservation<br/>Update Flight State -> CANCELLED
-        FO-->>Op: 422 Unprocessable Entity<br/>{"error": "Flight planning rejected: Aircraft CS-TNM under maintenance"}
-    else Aircraft Airworthy & Validated
-        AM-->>FO: 200 OK [model: A320neo, status: AIRWORTHY, maxRange: 6100km]
-        Note over FO: All Distributed Invariants Satisfied.<br/>Commit Transaction: Update Flight State -> CONFIRMED
-        FO-->>Op: 201 Created [Flight #AF124 Scheduled]
+    opt a later step fails, or the flight is cancelled (also by GAUM)
+        O->>MQ: ReleaseSlot (saga.sfo.t2.compensate)
+        MQ->>AR: saga.sfo.t2.commands
+        AR->>DB: free the slot, record the compensation
+        AR-->>MQ: reply RELEASED
+        Note over AR: a ReserveSlot of this saga that arrives after its<br/>compensation is REJECTED ("Saga already compensated")
     end

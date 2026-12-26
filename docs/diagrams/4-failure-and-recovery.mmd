@@ -1,23 +1,27 @@
-%% Sequence Diagram: Fault Tolerance, Circuit Breaker, and Peer Catch-up
+%% A peer fails: Resilience4j retry and circuit breaker of that peer (values of the airports peer config, Assignment 3)
 sequenceDiagram
-    participant C as Caller (Flight Ops / Client)
-    participant A1 as airports-1 (Active Replica)
-    participant A2 as airports-2 (Failing / Recovering Replica)
+    participant C as Caller (Flight Operations)
+    participant A1 as airports replica 1
+    participant A2 as airports replica 2 (failing)
 
-    Note over A2: airports-2 crashes / becomes unreachable
+    Note over A2: replica 2 crashes or is unreachable
     C->>A1: GET /internal/airports/OPO
-    Note over A1: OPO is stored locally on airports-1 (owner / backup copy)
-    A1-->>C: 200 OK (Zero downtime for caller)
+    Note over A1: found locally (shared database in Kubernetes)
+    A1-->>C: 200 OK, the failure of replica 2 is not seen
 
-    C->>A1: GET /internal/airports/MAD (Owned by airports-2)
-    A1-xA2: Attempt 1: Connection Refused (timeout)
-    Note over A1: Retry with exponential backoff
-    A1-xA2: Attempts 2 & 3: Failures threshold exceeded
-    Note over A1: Circuit Breaker opens (state: OPEN for 10s)
-    
-    Note over A1: Falls back to backup copy if replicated, or returns graceful 503 / 404
+    C->>A1: GET /internal/airports/XYZ (local miss)
+    A1-xA2: attempt 1: connection refused or no answer in 800 ms
+    Note over A1: retry after about 100 ms (jitter 0.5)
+    A1-xA2: attempt 2 fails
+    A1-->>C: 404 (no peer had it)
 
-    Note over A2: airports-2 process restarts
-    A1->>A2: Periodic Health Probe GET /actuator/health
-    A2-->>A1: 200 UP (Health restored)
-    Note over A1: Circuit Breaker resets (state: CLOSED)
+    Note over A1: after 5 or more calls with at least 50% failed in the last 10,<br/>the breaker of replica 2 opens for 10 s
+    C->>A1: GET /internal/airports/XYZ
+    Note over A1: breaker open: replica 2 is skipped at once, no waiting
+    A1-->>C: 404
+
+    Note over A2: replica 2 restarts
+    Note over A1: after 10 s the breaker is half-open:<br/>2 trial calls go to replica 2
+    A1->>A2: GET /internal/airports/XYZ (trial)
+    A2-->>A1: 200 / 404 (an answer, not a failure)
+    Note over A1: trials succeed: breaker closed again

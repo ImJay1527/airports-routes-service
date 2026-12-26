@@ -1,46 +1,35 @@
-%% C4 Deployment View: Physical / Virtual Nodes & Network Topology
+%% Deployment view: Kubernetes (k3s), namespace aisafe (Assignment 3)
 flowchart TB
-    subgraph ExtNet["External Client Network"]
-        user["Operator / ATCC Client<br/>Browser / API Client"]
+    classDef pod fill:#0284c7,stroke:#0369a1,color:#fff;
+    classDef db fill:#16a34a,stroke:#15803d,color:#fff;
+    classDef cfg fill:#ea580c,stroke:#c2410c,color:#fff;
+    classDef infra fill:#6b7280,stroke:#374151,color:#fff;
+
+    subgraph NS["namespace aisafe"]
+        svc["Service airports-routes-service<br/>:8082 HTTPS"]
+        subgraph Dep["Deployment airports-routes-service (2 replicas)"]
+            p1["pod 1<br/>non-root (uid 10001)<br/>startup, readiness, liveness probes"]:::pod
+            p2["pod 2"]:::pod
+        end
+        db[("StatefulSet airports-db<br/>PostgreSQL 16, volume")]:::db
+        cm["ConfigMap airports-routes-config<br/>profiles postgres,tls,amqps,oauth2,json-logs"]:::cfg
+        sec["Secrets airports-routes-secrets,<br/>airports-tls-certs (airports.p12, truststore.p12)"]:::cfg
+        rabbit["rabbitmq (AMQPS)"]:::infra
+        kc["keycloak"]:::infra
+        prom["prometheus"]:::infra
+        loki["loki + promtail (DaemonSet)"]:::infra
+        jaeger["jaeger"]:::infra
+        graf["grafana"]:::infra
+        fo["flight-operations-service pods"]:::infra
     end
 
-    subgraph Host["Docker Host / Virtual Machine Environment (172.20.0.0/16)"]
-        subgraph IngressTier["Traffic Distribution Layer"]
-            lb["Nginx Reverse Proxy / Load Balancer<br/>Container: aisafe-lb<br/>IP: 172.20.0.2<br/>Port: 8443 (HTTPS Ingress)"]
-        end
-
-        subgraph AppTier["Application Tier (Stateless Clones)"]
-            subgraph ARCluster["airports-routes Cluster"]
-                ar1["airports-1<br/>Container: airports-1<br/>IP: 172.20.0.10<br/>Port: 8082 (HTTPS TLS 1.3)"]
-                ar2["airports-2<br/>Container: airports-2<br/>IP: 172.20.0.11<br/>Port: 8092 (HTTPS TLS 1.3)"]
-                ar3["airports-3<br/>Container: airports-3<br/>IP: 172.20.0.12<br/>Port: 8102 (HTTPS TLS 1.3)"]
-            end
-            subgraph FOCluster["flight-operations Cluster"]
-                fo1["flightops-1<br/>IP: 172.20.0.20 :8083"]
-                fo2["flightops-2<br/>IP: 172.20.0.21 :8093"]
-            end
-            subgraph AMCluster["aircraft-maintenance Cluster"]
-                am1["aircraft-1<br/>IP: 172.20.0.30 :8081"]
-                am2["aircraft-2<br/>IP: 172.20.0.31 :8091"]
-            end
-        end
-
-        subgraph StorageTier["Persistence Tier (Dedicated Shards)"]
-            db1[("Database 1<br/>Container: airports-db-1<br/>PostgreSQL 16 / H2<br/>Port: 5432")]
-            db2[("Database 2<br/>Container: airports-db-2<br/>PostgreSQL 16 / H2<br/>Port: 5435")]
-            db3[("Database 3<br/>Container: airports-db-3<br/>PostgreSQL 16 / H2<br/>Port: 5436")]
-        end
-    end
-
-    user -->|"HTTPS / Port 8443"| lb
-    lb -->|"Round Robin / Health Check<br/>Port 8082"| ar1
-    lb -->|"Round Robin / Health Check<br/>Port 8092"| ar2
-    lb -->|"Round Robin / Health Check<br/>Port 8102"| ar3
-    ar1 <-->|"P2P Unicast Forwarding (TLS 1.3)<br/>X-Forwarded-From / SERVICE JWT"| ar2
-    ar2 <-->|"P2P Unicast Forwarding (TLS 1.3)"| ar3
-    ar1 <-->|"P2P Unicast Forwarding (TLS 1.3)"| ar3
-    ar1 ---|"JDBC Connection<br/>HikariCP Pool"| db1
-    ar2 ---|"JDBC Connection<br/>HikariCP Pool"| db2
-    ar3 ---|"JDBC Connection<br/>HikariCP Pool"| db3
-    fo1 -->|"Inter-Service Query :8082/:8092/:8102"| ARCluster
-    fo2 -->|"Inter-Service Query :8082/:8092/:8102"| ARCluster
+    fo -->|"HTTPS + mTLS"| svc
+    svc --> p1 & p2
+    p1 & p2 --> db
+    p1 & p2 --> rabbit
+    p1 & p2 --> kc
+    cm & sec -.-> p1 & p2
+    prom -->|"scrape /actuator/prometheus"| p1 & p2
+    loki -->|"pod logs"| p1 & p2
+    p1 & p2 -->|"OTLP traces"| jaeger
+    graf --> prom & loki & jaeger
