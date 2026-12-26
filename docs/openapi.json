@@ -1,0 +1,1927 @@
+{
+  "openapi" : "3.0.1",
+  "info" : {
+    "title" : "OpenAPI definition",
+    "version" : "v0"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "tags" : [ {
+    "name" : "Flight Routes",
+    "description" : "Endpoints for managing flight routes (WP#3A & WP#3B)"
+  }, {
+    "name" : "Airports",
+    "description" : "Endpoints for managing Airports and Certifications (WP#2A)"
+  } ],
+  "paths" : {
+    "/api/flight-routes/{id}" : {
+      "get" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "Get a flight route by ID",
+        "description" : "Returns the full details (including history) of a specific flight route. Requires ATCC role.",
+        "operationId" : "getRouteById",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Route found and returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Insufficient role — ATCC required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Flight route not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "Update a flight route",
+        "description" : "Updates the details of an active flight route. Requires ATCC or BACKOFFICE_OPERATOR role.",
+        "operationId" : "updateRoute",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateFlightRouteDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "Insufficient role — ATCC or BACKOFFICE_OPERATOR required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Concurrency conflict (stale version) or route is deactivated",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Route updated successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Flight route not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input data",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flight-routes" : {
+      "get" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "Search and list flight routes (US114 & US214)",
+        "description" : "Returns a paginated, HATEOAS-enriched list of routes. Can filter by originIata, destinationIata, status (e.g. ACTIVE), and sort by 'popularity' or 'distance'. Requires ATCC role.",
+        "operationId" : "searchRoutes",
+        "parameters" : [ {
+          "name" : "originIata",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "destinationIata",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "DEACTIVATED" ]
+          }
+        }, {
+          "name" : "sortBy",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 10
+          }
+        }, {
+          "name" : "pagedAssembler",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/PagedResourcesAssemblerFlightRouteResponseDTO"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Paginated list of routes returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Insufficient role — ATCC required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid sort parameter provided",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightRouteResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "Create a flight route",
+        "description" : "Creates a new flight route between two OPERATIONAL airports. Requires ATCC role.",
+        "operationId" : "createRoute",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateFlightRouteDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "Insufficient role — ATCC required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input data, non-operational airport, or same origin and destination",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Flight route created successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Origin or destination airport not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports" : {
+      "get" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US108 - View a list of airports with optional filtering (CQRS Query)",
+        "operationId" : "getAllAirports",
+        "parameters" : [ {
+          "name" : "country",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "city",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "name",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelAirportViewDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US106 - Create a new Airport (CQRS Command)",
+        "operationId" : "createAirport",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateAirportRequestDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AirportViewDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/certifications" : {
+      "post" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US106a - Add an airplane certification to an Airport (CQRS Command)",
+        "operationId" : "addAirplaneCertification",
+        "parameters" : [ {
+          "name" : "iataCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddCertificationDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AirportViewDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/import" : {
+      "post" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US225 - Bulk import airports from a CSV file",
+        "description" : "Accepts a CSV file (multipart/form-data, field name 'file'). Each row is created through the same path as US106 (POST /api/airports), so the same validation rules apply. A bad row does not block the others: the response lists which rows were created and which failed, with a reason for each failure.",
+        "operationId" : "importAirports",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "required" : [ "file" ],
+                "type" : "object",
+                "properties" : {
+                  "file" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "description" : "At least one airport was created (check 'errors' for any row that failed)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportAirportsResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "File missing/empty, or no row could be imported",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportAirportsResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dlq/{queue}/reprocess" : {
+      "post" : {
+        "tags" : [ "dead-letter-controller" ],
+        "operationId" : "reprocess",
+        "parameters" : [ {
+          "name" : "queue",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flight-routes/{id}/deactivate" : {
+      "patch" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "Deactivate a flight route",
+        "description" : "Permanently deactivates an active flight route. Requires ATCC or BACKOFFICE_OPERATOR role.",
+        "operationId" : "deactivateRoute",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "403" : {
+            "description" : "Insufficient role — ATCC or BACKOFFICE_OPERATOR required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Route is already deactivated",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Flight route not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Route deactivated successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/status" : {
+      "patch" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US109 - Change the operational status of an Airport (CQRS Command with Optimistic Locking)",
+        "operationId" : "changeOperationalStatus",
+        "parameters" : [ {
+          "name" : "iataCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeAirportStatusDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AirportViewDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/details" : {
+      "patch" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US208 - Update airport details including operational hours and contact information (CQRS Command)",
+        "operationId" : "updateAirportDetails",
+        "parameters" : [ {
+          "name" : "iataCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateAirportDetailsRequestDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "400" : {
+            "description" : "Invalid input data",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AirportViewDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Airport details updated successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AirportViewDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Airport not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AirportViewDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/routes/{routeId}" : {
+      "get" : {
+        "tags" : [ "Internal (service-to-service)" ],
+        "operationId" : "getRoute",
+        "parameters" : [ {
+          "name" : "routeId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-Forwarded-From",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-Request-Id",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RouteInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/airports/{iata}" : {
+      "get" : {
+        "tags" : [ "Internal (service-to-service)" ],
+        "operationId" : "getAirport",
+        "parameters" : [ {
+          "name" : "iata",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-Forwarded-From",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-Request-Id",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AirportInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flight-routes/{id}/history" : {
+      "get" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "Get history of a flight route",
+        "description" : "Returns the full change history of a flight route. Requires ATCC role.",
+        "operationId" : "getRouteHistory",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "History returned successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RouteHistoryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Insufficient role — ATCC required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RouteHistoryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Flight route not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RouteHistoryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RouteHistoryDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flight-routes/network/total-distance" : {
+      "get" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "US215: Calculate total network distance",
+        "description" : "Calculates the total distance covered by all ACTIVE flight routes in the network. Requires ATCC role.",
+        "operationId" : "getTotalNetworkDistance",
+        "responses" : {
+          "200" : {
+            "description" : "Total distance calculated successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NetworkDistanceResponseDTO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Insufficient role — ATCC required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NetworkDistanceResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NetworkDistanceResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flight-routes/export" : {
+      "get" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "Bonus US228: Export route network data",
+        "description" : "Exports all active routes in GeoJSON or KML format. Requires BACKOFFICE_OPERATOR role.",
+        "operationId" : "exportRouteNetwork",
+        "parameters" : [ {
+          "name" : "format",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "403" : {
+            "description" : "Insufficient role — BACKOFFICE_OPERATOR required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid format — use 'geojson' or 'kml'",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Export returned successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flight-routes/alternatives" : {
+      "get" : {
+        "tags" : [ "Flight Routes" ],
+        "summary" : "US216: Search for alternative routes",
+        "description" : "Finds alternative combinations of active flight routes connecting two airports via layovers. Defaults to fewest-stops algorithm. Requires ATCC role.",
+        "operationId" : "getAlternativeRoutes",
+        "parameters" : [ {
+          "name" : "originIata",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "destinationIata",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "algorithm",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "fewest-stops"
+          }
+        } ],
+        "responses" : {
+          "403" : {
+            "description" : "Insufficient role — ATCC required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AlternativeRouteResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid algorithm or same origin and destination",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AlternativeRouteResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT token",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AlternativeRouteResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Origin or destination airport not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AlternativeRouteResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "List of alternative routes returned successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AlternativeRouteResponseDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}" : {
+      "get" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US107 - Get details of a specific Airport (CQRS Query)",
+        "operationId" : "getAirportDetails",
+        "parameters" : [ {
+          "name" : "iataCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AirportViewDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/routes" : {
+      "get" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US209 - View all routes that depart from or arrive at a specific airport (CQRS Query)",
+        "operationId" : "getRoutesByAirport",
+        "parameters" : [ {
+          "name" : "iataCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 10
+          }
+        }, {
+          "name" : "pagedAssembler",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/PagedResourcesAssemblerFlightRouteResponseDTO"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightRouteResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/statistics/busiest" : {
+      "get" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US210 - Generate statistics on the busiest airports by number of routes (CQRS Query)",
+        "operationId" : "getBusiestAirports",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelBusiestAirportDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/grouped" : {
+      "get" : {
+        "tags" : [ "Airports" ],
+        "summary" : "US211 - View airports grouped by region or country (CQRS Query)",
+        "operationId" : "getAirportsGroupedBy",
+        "parameters" : [ {
+          "name" : "groupBy",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "$ref" : "#/components/schemas/CollectionModelAirportViewDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dlq/{queue}" : {
+      "get" : {
+        "tags" : [ "dead-letter-controller" ],
+        "operationId" : "inspect",
+        "parameters" : [ {
+          "name" : "queue",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeadLetter"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "UpdateFlightRouteDTO" : {
+        "required" : [ "distance", "estimatedFlightTime", "minCapacityRequired", "minRangeRequired", "version" ],
+        "type" : "object",
+        "properties" : {
+          "distance" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "estimatedFlightTime" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minRangeRequired" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "minCapacityRequired" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "FlightRouteResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "routeId" : {
+            "type" : "string"
+          },
+          "originIataCode" : {
+            "type" : "string"
+          },
+          "destinationIataCode" : {
+            "type" : "string"
+          },
+          "distance" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "estimatedFlightTime" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minRangeRequired" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "minCapacityRequired" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "routeStatus" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "DEACTIVATED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "history" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RouteHistoryDTO"
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "Links" : {
+        "type" : "object",
+        "additionalProperties" : {
+          "$ref" : "#/components/schemas/Link"
+        }
+      },
+      "RouteHistoryDTO" : {
+        "type" : "object",
+        "properties" : {
+          "changeDate" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "author" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CreateFlightRouteDTO" : {
+        "required" : [ "destinationIata", "distance", "estimatedFlightTime", "minCapacityRequired", "minRangeRequired", "originIata" ],
+        "type" : "object",
+        "properties" : {
+          "originIata" : {
+            "pattern" : "[A-Z]{3}",
+            "type" : "string"
+          },
+          "destinationIata" : {
+            "pattern" : "[A-Z]{3}",
+            "type" : "string"
+          },
+          "distance" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "estimatedFlightTime" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minRangeRequired" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "minCapacityRequired" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "CreateAirportRequestDTO" : {
+        "required" : [ "city", "country", "iataCode", "name", "region", "runways", "timezone" ],
+        "type" : "object",
+        "properties" : {
+          "iataCode" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "pattern" : "^UTC[+-](0[0-9]|1[0-4]):[0-5][0-9]$",
+            "type" : "string"
+          },
+          "region" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "country" : {
+            "type" : "string"
+          },
+          "latitude" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "longitude" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "runways" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CreateRunwayRequestDTO"
+            }
+          },
+          "photos" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "terminals" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CreateTerminalRequestDTO"
+            }
+          }
+        }
+      },
+      "CreateRunwayRequestDTO" : {
+        "required" : [ "length", "name", "orientation" ],
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "length" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "orientation" : {
+            "type" : "string",
+            "enum" : [ "N", "S", "E", "W", "NW", "NE", "SW", "SE" ]
+          }
+        }
+      },
+      "CreateServiceDTO" : {
+        "required" : [ "serviceType" ],
+        "type" : "object",
+        "properties" : {
+          "serviceType" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CreateTerminalRequestDTO" : {
+        "required" : [ "designation" ],
+        "type" : "object",
+        "properties" : {
+          "designation" : {
+            "type" : "string"
+          },
+          "gates" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "services" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CreateServiceDTO"
+            }
+          }
+        }
+      },
+      "AirportViewDTO" : {
+        "type" : "object",
+        "properties" : {
+          "iataCode" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "region" : {
+            "type" : "string"
+          },
+          "country" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "photos" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "certifications" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "operationalHours" : {
+            "$ref" : "#/components/schemas/OperationalHoursDTO"
+          },
+          "contacts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ContactDTO"
+            }
+          },
+          "terminals" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TerminalViewDTO"
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "ContactDTO" : {
+        "required" : [ "type", "value" ],
+        "type" : "object",
+        "properties" : {
+          "value" : {
+            "type" : "string",
+            "example" : "+351 22 123 4567"
+          },
+          "department" : {
+            "type" : "string",
+            "example" : "Information Desk"
+          },
+          "type" : {
+            "type" : "string",
+            "example" : "PHONE",
+            "enum" : [ "PHONE", "EMAIL", "FAX" ]
+          }
+        }
+      },
+      "OperationalHoursDTO" : {
+        "required" : [ "closingTime", "openingTime" ],
+        "type" : "object",
+        "properties" : {
+          "openingTime" : {
+            "pattern" : "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+            "type" : "string",
+            "example" : "08:00"
+          },
+          "closingTime" : {
+            "pattern" : "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+            "type" : "string",
+            "example" : "22:00"
+          }
+        }
+      },
+      "ServiceViewDTO" : {
+        "type" : "object",
+        "properties" : {
+          "serviceType" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TerminalViewDTO" : {
+        "type" : "object",
+        "properties" : {
+          "designation" : {
+            "type" : "string"
+          },
+          "gates" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "services" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceViewDTO"
+            }
+          }
+        }
+      },
+      "AddCertificationDTO" : {
+        "required" : [ "aircraftModelName", "version" ],
+        "type" : "object",
+        "properties" : {
+          "aircraftModelName" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AirportImportErrorDTO" : {
+        "type" : "object",
+        "properties" : {
+          "row" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "iataCode" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CollectionModelAirportViewDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "airportViewDTOList" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/AirportViewDTO"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "ImportAirportsResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "totalRows" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "successCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "failureCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAirports" : {
+            "$ref" : "#/components/schemas/CollectionModelAirportViewDTO"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AirportImportErrorDTO"
+            }
+          }
+        }
+      },
+      "ChangeAirportStatusDTO" : {
+        "required" : [ "newStatus", "version" ],
+        "type" : "object",
+        "properties" : {
+          "newStatus" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "UpdateAirportDetailsRequestDTO" : {
+        "required" : [ "version" ],
+        "type" : "object",
+        "properties" : {
+          "operationalHours" : {
+            "$ref" : "#/components/schemas/OperationalHoursDTO"
+          },
+          "contacts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ContactDTO"
+            }
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AirportInfo" : {
+        "type" : "object",
+        "properties" : {
+          "iataCode" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "certifiedModels" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "RouteInfo" : {
+        "type" : "object",
+        "properties" : {
+          "routeId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "distanceKm" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "minRangeRequired" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "minCapacityRequired" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "origin" : {
+            "$ref" : "#/components/schemas/AirportInfo"
+          },
+          "destination" : {
+            "$ref" : "#/components/schemas/AirportInfo"
+          }
+        }
+      },
+      "PagedResourcesAssemblerFlightRouteResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "forceFirstAndLastRels" : {
+            "type" : "boolean",
+            "writeOnly" : true
+          }
+        }
+      },
+      "EntityModelFlightRouteResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "routeId" : {
+            "type" : "string"
+          },
+          "originIataCode" : {
+            "type" : "string"
+          },
+          "destinationIataCode" : {
+            "type" : "string"
+          },
+          "distance" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "estimatedFlightTime" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minRangeRequired" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "minCapacityRequired" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "routeStatus" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "DEACTIVATED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "history" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RouteHistoryDTO"
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "PageMetadata" : {
+        "type" : "object",
+        "properties" : {
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PagedModelEntityModelFlightRouteResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "flightRouteResponseDTOList" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/EntityModelFlightRouteResponseDTO"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "NetworkDistanceResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "totalDistance" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "AlternativeRouteResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "routeLegs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FlightRouteResponseDTO"
+            }
+          },
+          "totalDistance" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "totalEstimatedFlightTime" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "numberOfStops" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "BusiestAirportDTO" : {
+        "type" : "object",
+        "properties" : {
+          "iataCode" : {
+            "type" : "string"
+          },
+          "routeCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "CollectionModelBusiestAirportDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "busiestAirportDTOList" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/BusiestAirportDTO"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "DeadLetter" : {
+        "type" : "object",
+        "properties" : {
+          "eventId" : {
+            "type" : "string"
+          },
+          "eventType" : {
+            "type" : "string"
+          },
+          "originalQueue" : {
+            "type" : "string"
+          },
+          "originalRoutingKey" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "deathCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "payload" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Link" : {
+        "type" : "object",
+        "properties" : {
+          "href" : {
+            "type" : "string"
+          },
+          "hreflang" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "deprecation" : {
+            "type" : "string"
+          },
+          "profile" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "templated" : {
+            "type" : "boolean"
+          }
+        }
+      }
+    }
+  }
+}
