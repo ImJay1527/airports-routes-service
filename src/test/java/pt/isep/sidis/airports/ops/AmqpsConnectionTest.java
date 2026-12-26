@@ -23,19 +23,21 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * WP4: with the tls and amqps profiles the service talks to a broker that only offers AMQPS.
- * The broker, set up like the group's one (TLS 1.3 only, no plain listener), uses a throwaway self-signed certificate for localhost (src/test/resources/amqps, tests only);
- * the client bundle of the tls profile is pointed at a truststore holding it.
+ * The broker, set up like the group's one (TLS 1.3 only, no plain listener), uses a throwaway self-signed certificate for
+ * localhost, generated when the test runs (no key in the repository); the client bundle of the tls profile is pointed at
+ * a truststore holding it.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles({"tls", "amqps"})
 class AmqpsConnectionTest {
 
+    private static final TestBrokerCertificate CERTS = TestBrokerCertificate.generate();
+
     @Container
     static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:3-management")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("amqps/broker.key", 0644),
-                    "/etc/rabbitmq/certs/broker.key")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("amqps/broker.crt", 0644),
+            .withCopyFileToContainer(MountableFile.forHostPath(CERTS.key, 0644), "/etc/rabbitmq/certs/broker.key")
+            .withCopyFileToContainer(MountableFile.forHostPath(CERTS.certificate, 0644),
                     "/etc/rabbitmq/certs/broker.crt")
             .withRabbitMQConfigSysctl(MountableFile.forClasspathResource("amqps/rabbitmq.conf"));
 
@@ -45,8 +47,8 @@ class AmqpsConnectionTest {
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpsPort);
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
-        registry.add("spring.ssl.bundle.jks.client.truststore.location", () -> "classpath:amqps/truststore.p12");
-        registry.add("spring.ssl.bundle.jks.client.truststore.password", () -> "changeit");
+        registry.add("spring.ssl.bundle.jks.client.truststore.location", () -> CERTS.truststore.toUri().toString());
+        registry.add("spring.ssl.bundle.jks.client.truststore.password", () -> TestBrokerCertificate.PASSWORD);
     }
 
     @Autowired private RabbitTemplate rabbitTemplate;
