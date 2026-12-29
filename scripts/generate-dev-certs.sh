@@ -12,7 +12,6 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT="$ROOT_DIR/certs"
 SHARED_CERTS_FO="$ROOT_DIR/../flight-operations-service/certs"
 SHARED_CERTS_AC="$ROOT_DIR/../aircraft-maintenance-service/certs"
-PASS="${SSL_PASSWORD:-changeit}"
 
 # Ensure keytool is available in PATH
 if ! command -v keytool >/dev/null 2>&1; then
@@ -42,7 +41,12 @@ elif [[ -f "$SHARED_CERTS_AC/airports.p12" && -f "$SHARED_CERTS_AC/truststore.p1
   exit 0
 fi
 
-# 2. Otherwise generate fresh standalone certificates
+# 2. Otherwise generate fresh standalone certificates. The stores get the password SSL_PASSWORD, from the environment
+#    or from .env (no default: the same value must be given to the application).
+if [[ -z "${SSL_PASSWORD:-}" && -f "$ROOT_DIR/.env" ]]; then
+  SSL_PASSWORD="$(sed -n 's/^SSL_PASSWORD=//p' "$ROOT_DIR/.env")"
+fi
+PASS="${SSL_PASSWORD:?set SSL_PASSWORD (environment or .env) to the password of the keystores}"
 cd "$OUT"
 rm -f ./*.p12 ./*.crt ./*.csr
 

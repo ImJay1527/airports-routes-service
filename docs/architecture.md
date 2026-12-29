@@ -4,14 +4,15 @@
 **Student**: Afonso Sobreiro (1241013)  
 **Assigned Service**: `airports-routes-service`  
 **Transversal Responsibility**: Component Cloning, Active Replication, P2P Unicast Query Forwarding & Zero SPOF  
+**State**: Assignment 3. Sections 1 to 9 record the design of Assignments 1 and 2 (with notes where Assignment 3 changed it); [section 10](#10-assignment-3-sagas-observability-resilience-security-and-kubernetes) adds Assignment 3. The current C4 views are in [`C4-Model.md`](C4-Model.md).
 
-**Contents:** [1. Executive Summary](#1-executive-summary--domain-driven-segregation) · [2. Theoretical Foundations](#2-theoretical-foundations-of-distributed-systems) · [3. FURPS+ Quality](#3-architectural-drivers-furps--isoiec-25010-quality-model) · [4. ADRs](#4-key-architectural-decision-records-adrs) · [5. C4+1 Views](#5-c41-architectural-views) · [6. Performance & Latency](#6-performance--latency-model) · [7. Security & TLS 1.3](#7-security-architecture--rbac-matrix) · [8. Verification](#8-verification--empirical-validation)
+**Contents:** [1. Executive Summary](#1-executive-summary--domain-driven-segregation) | [2. Theoretical Foundations](#2-theoretical-foundations-of-distributed-systems) | [3. FURPS+ Quality](#3-architectural-drivers-furps--isoiec-25010-quality-model) | [4. ADRs](#4-key-architectural-decision-records-adrs) | [5. C4+1 Views](#5-c41-architectural-views) | [6. Performance & Latency](#6-performance--latency-model) | [7. Security](#7-security-architecture--rbac-matrix) | [8. Verification](#8-verification--automated-test-coverage) | [9. Assignment 2](#9-assignment-2-cqrs-asynchronous-amqp-broker-rabbitmq--transactional-outbox) | [10. Assignment 3](#10-assignment-3-sagas-observability-resilience-security-and-kubernetes)
 
 ---
 
 ## 1. Executive Summary & Domain-Driven Segregation
 
-The AISafe air traffic safety and flight scheduling system, originally designed as a monolithic Spring Boot application in PSOFT, has been re-architected and decomposed into three autonomous, domain-aligned microservices communicating exclusively via synchronous HTTP/REST protocols (Eric Evans, *Domain-Driven Design*):
+The AISafe air traffic safety and flight scheduling system, originally designed as a monolithic Spring Boot application in PSOFT, has been re-architected and decomposed into three autonomous, domain-aligned microservices (Eric Evans, *Domain-Driven Design*). In Assignment 1 they communicated only through synchronous HTTP/REST; since Assignment 2 domain events, and since Assignment 3 the SFO Saga, go through RabbitMQ:
 
 1. **`airports-routes-service`** (Afonso Sobreiro - 1241013 - This Component):
    Has sole bounded context authority over airport infrastructure, runways, aircraft model certifications for runways, flight route topologies, waypoint/geographic coordinates, and distance/flight time routing strategies.
@@ -20,11 +21,11 @@ The AISafe air traffic safety and flight scheduling system, originally designed 
    Manages aircraft models, physical aircraft fleet status, maintenance templates, checklists, and ongoing maintenance work orders.
    - Cluster ports: `8081` (Instance 1), `8091` (Instance 2), `8101` (Instance 3).
 3. **`flight-operations-service`** (José / Jay - 1240624):
-   Coordinates commercial flight scheduling, aircraft assignment to routes, flight dispatching, user authentication (JWT issuer), and operational dashboards.
+   Coordinates commercial flight scheduling, aircraft assignment to routes, flight dispatching and operational dashboards; it is the orchestrator of the SFO Saga. Users logged in on it until Assignment 2; since Assignment 3 Keycloak issues every token.
    - Cluster ports: `8083` (Instance 1), `8093` (Instance 2), `8103` (Instance 3).
 
 ### Database-per-Service Pattern
-To guarantee spatial and temporal decoupling, the service strictly enforces the **Database-per-Service** pattern. No microservice is permitted to access database tables or connections owned by another microservice. Cross-service references exist exclusively via stable domain business identifiers (`iataCode`, `routeId`, `aircraftRegistration`). Each replica maintains an isolated database schema (H2 for unit/integration testing and fast bootstrapping; dedicated PostgreSQL 16 instances in containerized deployments).
+To guarantee spatial and temporal decoupling, the service strictly enforces the **Database-per-Service** pattern. No microservice is permitted to access database tables or connections owned by another microservice. Cross-service references exist exclusively via stable domain business identifiers (`iataCode`, `routeId`, `aircraftRegistration`). Each replica maintains an isolated database schema (H2 for unit/integration testing and fast bootstrapping; dedicated PostgreSQL 16 instances in containerized deployments). In Kubernetes (Assignment 3) the replicas of this service share one PostgreSQL database owned by it ([ADR-6](#adr-6-shared-slot-store-across-replicas-and-row-lock-per-airport-assignment-3-sfo-step-t2)); the boundary with the other services is unchanged.
 
 ---
 
@@ -79,13 +80,13 @@ The architecture addresses functional and non-functional requirements categorize
 ## 4. Key Architectural Decision Records (ADRs)
 
 ### ADR-1: Commands Only (No Asynchronous Events)
-* **Status**: Accepted (Assignment 1 Requirement - Slide 882).
+* **Status**: Superseded. Accepted for Assignment 1 (Slide 882); replaced in Assignment 2 by domain events through RabbitMQ and a transactional outbox (section 9), and in Assignment 3 by the SFO Saga over AMQP (section 10).
 * **Context**: While modern microservices often leverage asynchronous event brokers (e.g., Apache Kafka, RabbitMQ), Assignment 1 guidelines explicitly restrict system communication to commands.
 * **Decision**: All inter-service and inter-instance communications rely **exclusively on synchronous HTTP/REST commands**. No event queues, message brokers, or transactional outboxes are utilized.
 * **Consequence**: Data consistency and inter-service coordination must be handled synchronously through resilient HTTP queries and command compensations.
 
 ### ADR-2: Component Cloning & Data Partitioning
-* **Status**: Accepted.
+* **Status**: Accepted; in Kubernetes refined by ADR-6 (one database shared by the replicas).
 * **Context**: The service must support high availability and horizontal scaling without a shared database bottleneck.
 * **Decision**: Deploy multiple autonomous clones (`airports-1`, `airports-2`, `airports-3`), each with its own persistent store. Data partitions reside natively on specific clones (e.g., `BCN` on instance 1, `FAO` on instance 2).
 * **Consequence**: Clones collaborate via unicast peer queries to transparently resolve resources stored on peer replicas.
@@ -104,7 +105,7 @@ The architecture addresses functional and non-functional requirements categorize
 * **Decision**: Align with **AP (Availability and Partition Tolerance)**. Airport catalogs and route topologies are read-dominated and have low volatility. Serving available catalog data even under network degradation is preferred over blocking air traffic control operations.
 
 ### ADR-5: TLS 1.3 Encryption in Transit & Zero-Trust Dev PKI
-* **Status**: Accepted.
+* **Status**: Accepted; extended in Assignment 3 by ADR-8 (mutual TLS on `/internal/**`, AMQPS).
 * **Context**: Plain HTTP exposes credentials, service tokens, and route data to packet interception in multi-container and bridged networks.
 * **Decision**: Enforce **TLS 1.3** across all public and internal endpoints using Spring Boot 3.3 SSL Bundles. A shared development PKI (`AISafe Dev CA`) issues keystores (`certs/airports.p12`) and truststores (`certs/truststore.p12`), ensuring mutual cryptographic trust between `airports-routes-service`, `aircraft-maintenance-service`, and `flight-operations-service`.
 
@@ -123,7 +124,7 @@ The architecture addresses functional and non-functional requirements categorize
 
 ## 5. C4+1 Architectural Views
 
-The system architecture is structured according to Philippe Kruchten's **4+1 View Model** (IEEE Software, 1995) combined with Simon Brown's **C4 model**. Complete dedicated diagrams and UML Logical Views are detailed in [`docs/C4-Model.md`](C4-Model.md).
+The system architecture is structured according to Philippe Kruchten's **4+1 View Model** (IEEE Software, 1995) combined with Simon Brown's **C4 model**. The current (Assignment 3) diagrams are in [`C4-Model.md`](C4-Model.md); the views below show the Assignment 1 and 2 design (per-replica databases, Docker Compose, shared-secret tokens and the roles of that time).
 
 ```
                   +-----------------------------------+
@@ -424,25 +425,30 @@ The latency characteristics of request handling within the cluster reflect the L
 | **Local Hit** | 0 inter-service hops | ~2 – 5 ms | Resource served directly from local PostgreSQL / H2 index. Header `X-Data-Source: local`. |
 | **Peer Unicast Hop** | 1 inter-replica hop | ~15 – 25 ms | Incurred only on local miss. Unicast HTTPS GET to peer clone. Header `X-Data-Source: peer`. |
 | **Loop Fast-Fail** | 0 additional hops | ~1 – 2 ms | Terminated immediately upon detecting `X-Forwarded-From`. Returns HTTP 404 without cascading. |
-| **Peer Timeout Bound**| 1 inter-replica hop | $\le$ 1500 ms | Connect and read timeouts prevent thread blocking when a peer replica crashes. |
+| **Peer Timeout Bound**| 1 inter-replica hop | 800 ms per attempt, 2 attempts | Since Assignment 3: Resilience4j retry and a circuit breaker per peer (ADR-7); an open breaker skips the peer at once. |
 
 ---
 
 ## 7. Security Architecture & RBAC Matrix
 
 ### 7.1 Authentication & Token Format
-All API access is authenticated via cryptographically signed JSON Web Tokens (HMAC-SHA256). The signing key (`JWT_SECRET`) is shared across all three microservices.
+* **Assignment 3, profile `oauth2` (Kubernetes)**: Keycloak (realm `aisafe`) issues every token. The service is an OAuth2 resource server and checks the RS256 signature (JWKS, cached), the issuer, the audience `aisafe-services` and the expiry locally. Its own calls to other replicas use a token of the client `airports-routes-service` obtained with the Client Credentials grant (role `SERVICE`, cached until shortly before it expires).
+* **Without `oauth2`** (development, tests): the Assignment 2 tokens, HMAC-SHA256 with the key `JWT_SECRET`, the same in the three services. It has no default value.
 
 ### 7.2 Role-Based Access Control (RBAC) Matrix
 
 | Endpoint | HTTP Method | Role Required | Description |
 | :--- | :--- | :--- | :--- |
-| `/api/airports/**` | `GET` | `ATCC`, `BACKOFFICE_OPERATOR` | Search and view airports, runways, and certifications. |
-| `/api/airports` | `POST`, `PUT`, `DELETE` | `BACKOFFICE_OPERATOR` | Create, update, and manage airport infrastructure. |
-| `/api/flight-routes/**` | `GET` | `ATCC`, `BACKOFFICE_OPERATOR` | Query routes, calculate distances, and verify constraints. |
-| `/api/flight-routes/**` | `POST`, `PUT`, `PATCH` | `BACKOFFICE_OPERATOR` | Configure routes, assign requirements, and deactivate routes. |
-| `/internal/**` | `GET` | `ROLE_SERVICE` | **Service-to-service only.** Caller must present a token carrying `ROLE_SERVICE`. Blocked for normal human users (`403 Forbidden`). |
-| `/actuator/health/**` | `GET` | `permitAll()` | Health probes for Docker Compose and container readiness. |
+Keycloak roles (Assignment 3). The Assignment 2 names `ATCC` and `BACKOFFICE_OPERATOR` are still accepted for the shared-secret tokens.
+
+| Endpoint | HTTP Method | Role Required | Description |
+| :--- | :--- | :--- | :--- |
+| `/api/airports/**`, `/api/flight-routes/**` | `GET` | `ADMIN`, `FLIGHT_PLANNER`, `AUDITOR` | Search and view airports, runways, certifications and routes (statistics and export: `ADMIN`, `AUDITOR`). |
+| `/api/airports/**` | `POST`, `PUT`, `PATCH` | `ADMIN` (certifications also `FLIGHT_PLANNER`) | Create and change airports. `AUDITOR` is read only. |
+| `/api/flight-routes/**` | `POST`, `PUT`, `PATCH` | `ADMIN`, `FLIGHT_PLANNER` | Create, change and deactivate routes. |
+| `/api/admin/dlq/**` | `GET`, `POST` | `ADMIN` | Inspect and reprocess dead letters ([`dlq-reprocessing.md`](dlq-reprocessing.md)). |
+| `/internal/**` | `GET` | `SERVICE` **and** a client certificate `CN=flightops` or `CN=airports` (profile `tls`) | Service-to-service only. A user token gets 403; a service token without the certificate gets 403 too. |
+| `/actuator/health/**`, `/actuator/prometheus`, `/v3/api-docs` | `GET` | public | Probes, Prometheus scraping, API description. |
 
 ### 7.3 TLS 1.3 Encryption in Transit & PKI Infrastructure
 * **Development PKI (`scripts/generate-dev-certs.sh`)**:
@@ -452,6 +458,9 @@ All API access is authenticated via cryptographically signed JSON Web Tokens (HM
   - Configured via the `tls` profile in `src/main/resources/application-tls.properties`.
   - Inbound server connections strictly enforce `TLSv1.3`.
   - Outbound peer queries via `HttpPeerClient` use a custom `JdkClientHttpRequestFactory` configured with the client truststore bundle, rejecting untrusted certificates.
+* **Mutual TLS (Assignment 3)**: the server asks every client for a certificate (`client-auth=want`) and accepts only certificates signed by the AISafe CA. `InternalMtlsFilter` requires one on `/internal/**`, issued to Flight Operations (`CN=flightops`) or another replica (`CN=airports`); other paths need none, because users and Prometheus have no certificate. The client bundle presents `airports.p12`, so peer forwarding keeps working.
+* **AMQPS (Assignment 3)**: the connection to RabbitMQ uses TLS 1.3 on port 5671 (profile `amqps`) with the same truststore.
+* **Secrets**: no password or key has a default in the repository. Kubernetes reads them from Secrets (templates only are committed), development from `.env`; `scripts/generate-dev-certs.sh` needs `SSL_PASSWORD`.
 
 ---
 
@@ -471,6 +480,8 @@ The solution is verified by a suite of automated unit, integration, and security
 | `sslBundlesLoadedWithTls13Protocols` | Validate TLS 1.3 protocol requirement on server and client bundles. | AssertJ inspection of `SslBundles` under `tls` profile. |
 | `httpsEndpointAnswersWhenClientTrustsDevCa` | Validate successful end-to-end HTTPS handshake and actuator response. | JDK HttpClient with client bundle SSLContext GET `https://localhost:{port}/actuator/health`. |
 | `plainHttpClientFailsHandshakeOnHttpsPort` | Ensure untrusted or non-TLS requests are rejected. | Untrusted HttpClient handshake failure assertion. |
+
+Assignment 3 added tests for the SFO step T2, resilience per peer, DLQ reprocessing, `FOR UPDATE SKIP LOCKED`, Keycloak tokens, mutual TLS, AMQPS, JSON logs, metrics and tracing, the Pact provider contract and the committed OpenAPI document; the list is in the [README](../README.md#3-tests). The GitHub Actions pipeline runs all of them on every push.
 
 ### Verification Artifacts
 1. **JUnit Test Suite**: Passing automated test suite (`./mvnw test`), including Transactional Outbox integration, CQRS event replication, Testcontainers real RabbitMQ broker integration, and TLS 1.3 enforcement.
@@ -512,3 +523,42 @@ To prevent phantom events on transaction rollback and eliminate event loss durin
   - Routing bindings: `airport.#`, `route.#`.
 * **Retry & Poison Message Protection**: `spring.rabbitmq.listener.simple.retry.max-attempts=3` and `default-requeue-rejected=false`. Processing exceptions bubble up to trigger retries before routing to DLQ.
 * **Out-of-Order Deduplication**: `ReplicaEventListener` enforces timestamp ordering (`occurredAt`) against the database timestamp to prevent delayed events from overwriting fresh state.
+
+---
+
+## 10. Assignment 3: Sagas, Observability, Resilience, Security and Kubernetes
+
+| Work package | What this service does | Details |
+|---|---|---|
+| WP1 Sagas | Step T2 of the orchestrated SFO Saga; design of the choreographed GAUM Saga | [`service-contracts.md`](service-contracts.md), [`gaum-choreographed-saga.md`](gaum-choreographed-saga.md) |
+| WP2 Observability | Central stack for the three services: Prometheus, Loki + Promtail, Jaeger, Grafana | [`../k8s/observability/README.md`](../k8s/observability/README.md) |
+| WP3 Resilience | Patterns per interaction, Resilience4j per peer, DLQ procedure, failure experiments | [`resilience-interactions.md`](resilience-interactions.md), [`dlq-reprocessing.md`](dlq-reprocessing.md), [`failure-experiments.md`](failure-experiments.md) |
+| WP4 Security | Keycloak resource server, Client Credentials, mutual TLS on `/internal/**`, AMQPS, no secrets in Git | section 7 |
+| WP5 Delivery | Kubernetes manifests, GitHub Actions, Pact provider, OpenAPI, Backstage catalog | [`../k8s/`](../k8s), [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) |
+
+### ADR-7: Resilience4j retry and circuit breaker per peer
+* **Status**: Accepted (WP3).
+* **Context**: a local miss is forwarded to the peers while the caller waits; a dead or slow peer must not make every miss slow.
+* **Decision**: each call to a peer goes through a retry (2 attempts, 100 ms doubled, jitter 0.5) around a circuit breaker of that peer (50% of 10 calls, at least 5, 10 s open, 2 calls half-open), with an 800 ms timeout. Only I/O errors, timeouts and 5xx count; a 404 is an answer. When all peers fail the caller gets 404. The calls from Flight Operations to this service use the values of Table 1 for group 8 (timeout 800 ms, 4 attempts, 55% of 18 calls), implemented on the Flight Operations side.
+* **Consequence**: a dead peer costs at most two short attempts until its breaker opens, then nothing. One breaker per peer keeps the others usable (bulkhead). Evidence: `PeerResilienceTest`.
+
+### ADR-8: Keycloak tokens and mutual TLS on `/internal/**`
+* **Status**: Accepted (WP4), the same decision as in the other services.
+* **Decision**: with the profile `oauth2` only Keycloak tokens are accepted (resource server, local validation with cached keys). `/internal/**` needs the role `SERVICE` and, with `tls`, a client certificate of an allowed service. A stolen service token alone is therefore not enough.
+* **Alternatives**: a certificate on every path (users and Prometheus have none); token introspection on each request (every request would depend on Keycloak).
+* **Consequence**: requests keep being validated while Keycloak is down; a role removed in Keycloak lasts until the token expires. Evidence: `KeycloakResourceServerTest`, `AuditorIsReadOnlyTest`, `MutualTlsTest`, `AmqpsConnectionTest`.
+
+### ADR-9: One observability stack for the whole system
+* **Status**: Accepted (WP2).
+* **Decision**: Prometheus scrapes every annotated pod (HTTPS), Promtail ships the JSON logs of every pod to Loki, the services send OTLP traces to Jaeger, and Grafana shows the dashboard "AISafe overview" with three alerts. Every log line has `traceId` and `sagaId` (empty when there is none), so a saga can be followed from Grafana to Loki and Jaeger. The trace context crosses RabbitMQ in the message headers.
+* **Consequence**: one place to watch the three services; the stack keeps traces in memory (Jaeger, 5000 traces), which is enough for the experiments but not for production.
+
+### ADR-10: Kubernetes deployment with replicas sharing one database
+* **Status**: Accepted (WP5), together with ADR-6.
+* **Decision**: one Deployment (2 replicas, non-root, startup, readiness and liveness probes) behind one Service, and one PostgreSQL StatefulSet. Each pod seeds the whole catalog (`SEED_ALL_PARTITIONS`); its event queue is named after the pod and expires 10 minutes after the pod is gone (`REPLICA_QUEUE_EXPIRES_MS`); the outbox dispatchers of the replicas lock different rows (`FOR UPDATE SKIP LOCKED`), so an event is published by one replica only.
+* **Consequence**: replicas can be added or removed without configuration per replica; the shared database is a single point of failure of this service (accepted for the assignment). Evidence: `SharedDatabaseModeTest`, `OutboxSkipLockedPostgresTest`.
+
+### ADR-11: GAUM as a choreography that reuses the SFO compensations
+* **Status**: Designed, not implemented (WP1 b).
+* **Decision**: Aircraft & Maintenance publishes `aircraft.grounded`, Flight Operations cancels the aircraft's future flights, and the SFO orchestrator releases each flight's slot with the existing `ReleaseSlot` command. This service does not consume `flight.cancelled`, so a slot is released exactly once, by the saga that reserved it.
+* **Details**: [`gaum-choreographed-saga.md`](gaum-choreographed-saga.md).

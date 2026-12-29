@@ -7,25 +7,32 @@ import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("tls")
-@TestPropertySource(properties = {
-        "SSL_KEYSTORE=file:certs/airports.p12",
-        "SSL_TRUSTSTORE=file:certs/truststore.p12",
-        "SSL_PASSWORD=changeit",
-        "airports.db.name=tls_test_db"
-})
+@TestPropertySource(properties = "airports.db.name=tls_test_db")
 class TlsConfigurationIntegrationTest {
+
+    private static final Path PKI = TestPki.create("AISafe Test CA", "airports");
+
+    @DynamicPropertySource
+    static void certificates(DynamicPropertyRegistry registry) {
+        registry.add("SSL_KEYSTORE", () -> PKI.resolve("airports.p12").toUri().toString());
+        registry.add("SSL_TRUSTSTORE", () -> PKI.resolve("truststore.p12").toUri().toString());
+        registry.add("SSL_PASSWORD", () -> TestPki.PASSWORD);
+    }
 
     @LocalServerPort
     private int port;

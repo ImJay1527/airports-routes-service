@@ -1,39 +1,41 @@
-%% C4 Level 2 Container Diagram: AISafe Distributed System focusing on airports-routes-service
-flowchart LR
-    client["Clients & Operators<br/>(ATCC, Backoffice Operator, Postman)"]
-    lb["Load Balancer / Ingress<br/>https://localhost:8443"]
+%% C4 Level 2, containers (Assignment 3): airports-routes-service and its neighbours (see C4-Model.md)
+flowchart TB
+    classDef person fill:#08427b,stroke:#052e56,color:#fff;
+    classDef container fill:#438dd5,stroke:#2e6295,color:#fff;
+    classDef mine fill:#1d4ed8,stroke:#1e3a8a,color:#fff;
+    classDef db fill:#2e6295,stroke:#11365c,color:#fff;
+    classDef infra fill:#6b7280,stroke:#374151,color:#fff;
 
-    subgraph AR["airports-routes-service (This Service)"]
-        direction TB
-        ar1["airports-1<br/>Port :8082"]
-        ar2["airports-2<br/>Port :8092"]
-        db1[("Database 1<br/>(H2 / PostgreSQL 5432)")]
-        db2[("Database 2<br/>(H2 / PostgreSQL 5435)")]
-        ar1 --- db1
-        ar2 --- db2
-        ar1 <-->|"P2P Peer Forwarding<br/>GET /internal/** (SERVICE JWT)"| ar2
+    users["Users<br/>[Person]"]:::person
+
+    subgraph AR["airports-routes-service (this component)"]
+        ar1["replica 1<br/>[Spring Boot 3, Java 21]"]:::mine
+        ar2["replica 2<br/>[Spring Boot 3, Java 21]"]:::mine
+        ardb[("airports-db<br/>[PostgreSQL 16]<br/>airports, routes, slots, outbox")]:::db
+        ar1 <-->|"peer forwarding on a local miss<br/>HTTPS + mTLS, service token"| ar2
+        ar1 --- ardb
+        ar2 --- ardb
     end
 
     subgraph FO["flight-operations-service"]
-        direction TB
-        fo1["instance1 :8083"]
-        fo2["instance2 :8093"]
-        fo1 <--> fo2
+        fo["replicas<br/>SFO orchestrator, CQRS"]:::container
     end
-
     subgraph AM["aircraft-maintenance-service"]
-        direction TB
-        am1["instance1 :8081"]
-        am2["instance2 :8091"]
-        am1 <--> am2
+        am["replicas<br/>SFO step T3"]:::container
     end
 
-    client -->|"HTTPS + User JWT<br/>(/api/airports, /api/flight-routes)"| lb
-    lb --> ar1
-    lb --> ar2
+    rabbit["RabbitMQ<br/>[AMQPS, TLS 1.3]<br/>exchange aisafe.events, DLX aisafe.dlx"]:::infra
+    keycloak["Keycloak<br/>realm aisafe"]:::infra
+    obs["Prometheus, Loki, Jaeger, Grafana"]:::infra
 
-    FO -->|"Inter-Service Query<br/>GET /internal/routes/{id}<br/>GET /internal/airports/{iata}"| AR
-    FO -->|"Inter-Service Query<br/>GET /internal/aircraft/{reg}"| AM
-
-    classDef db fill:#eef6ff,stroke:#5b8def
-    class db1,db2 db
+    users -->|"HTTPS /api/**, user token"| ar1
+    users -->|"HTTPS /api/**"| fo
+    fo -->|"GET /internal/routes/{id}, /internal/airports/{iata}<br/>HTTPS + mTLS (CN=flightops), service token<br/>timeout 800 ms, retry 4, CB 55% / 18"| ar1
+    fo -->|"saga.sfo.t2.command / compensate"| rabbit
+    rabbit -->|"saga.sfo.t2.commands (shared queue)"| AR
+    AR -->|"saga.sfo.t2.reply, airport.*, route.* (outbox)"| rabbit
+    rabbit -->|"airports.events.&lt;instance&gt;"| AR
+    AR -->|"JWKS, Client Credentials"| keycloak
+    AR -.->|"/actuator/prometheus, stdout JSON, OTLP"| obs
+    fo <--> rabbit
+    am <--> rabbit

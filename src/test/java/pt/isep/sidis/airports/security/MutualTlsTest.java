@@ -13,9 +13,7 @@ import pt.isep.sidis.airports.common.security.ServiceTokenSource;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
-import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -23,14 +21,11 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Mutual TLS on /internal/** (A3 WP4) on a real HTTPS port, with CAs and certificates made for this run: a service
+ * Mutual TLS on /internal/** (A3 WP4) on a real HTTPS port, with CAs and certificates made for this run (TestPki): a service
  * token is not enough, the caller must also present the certificate of Flight Operations or of another replica of this
  * service, signed by the AISafe CA. The paths users call need no certificate.
  */
@@ -38,9 +33,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("tls")
 class MutualTlsTest {
 
-    private static final String PASSWORD = UUID.randomUUID().toString();
-    private static final Path CA = certificates("ca", "airports", "flightops", "aircraft");
-    private static final Path OTHER_CA = certificates("other-ca", "flightops");
+    private static final String PASSWORD = TestPki.PASSWORD;
+    private static final Path CA = TestPki.create("ca", "airports", "flightops", "aircraft");
+    private static final Path OTHER_CA = TestPki.create("other-ca", "flightops");
 
     @LocalServerPort int port;
     @Autowired ServiceTokenSource tokens;
@@ -115,47 +110,5 @@ class MutualTlsTest {
             store.load(in, PASSWORD.toCharArray());
         }
         return store;
-    }
-
-    // ---------- a CA and certificates for each service, as scripts/generate-dev-certs.sh makes them ----------
-
-    private static Path certificates(String ca, String... services) {
-        try {
-            Path dir = Files.createTempDirectory("airports-mtls");
-            keytool(dir, "-genkeypair", "-alias", "ca", "-dname", "CN=" + ca, "-ext", "bc:c", "-keyalg", "EC",
-                    "-keystore", "ca.p12");
-            keytool(dir, "-exportcert", "-alias", "ca", "-keystore", "ca.p12", "-rfc", "-file", "ca.crt");
-            keytool(dir, "-importcert", "-noprompt", "-alias", "ca", "-file", "ca.crt", "-keystore", "truststore.p12");
-            for (String service : services) {
-                String store = service + ".p12";
-                keytool(dir, "-genkeypair", "-alias", service, "-dname", "CN=" + service + ", O=Test", "-keyalg", "EC",
-                        "-keystore", store);
-                keytool(dir, "-certreq", "-alias", service, "-keystore", store, "-file", service + ".csr");
-                keytool(dir, "-gencert", "-alias", "ca", "-keystore", "ca.p12", "-rfc", "-infile", service + ".csr",
-                        "-outfile", service + ".crt", "-ext", "SAN=dns:localhost", "-ext", "EKU=serverAuth,clientAuth");
-                keytool(dir, "-importcert", "-noprompt", "-alias", "ca", "-file", "ca.crt", "-keystore", store);
-                keytool(dir, "-importcert", "-noprompt", "-alias", service, "-file", service + ".crt", "-keystore", store);
-            }
-            return dir;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static void keytool(Path dir, String... arguments) throws IOException {
-        List<String> command = new ArrayList<>(List.of(
-                Path.of(System.getProperty("java.home"), "bin", "keytool").toString()));
-        command.addAll(List.of(arguments));
-        command.addAll(List.of("-storetype", "PKCS12", "-storepass", PASSWORD));
-        Process process = new ProcessBuilder(command).directory(dir.toFile()).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes());
-        try {
-            if (process.waitFor() != 0) {
-                throw new IOException("keytool " + arguments[0] + ": " + output);
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException(e);
-        }
     }
 }
